@@ -1,0 +1,9 @@
+Port 22
+HostKey /usr/osgi/mybin/ssh/ssh_host_ed25519_key
+HostKey /usr/osgi/mybin/ssh/ssh_host_rsa_key
+PermitRootLogin yes
+PasswordAuthentication yes
+UsePrivilegeSeparation no
+StrictModes no
+Subsystem sftp /usr/osgi/mybin/ssh/sftp-server
+AuthorizedKeysFile /usr/osgi/mybin/ssh/authorized_keys

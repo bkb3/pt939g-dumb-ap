@@ -1,0 +1,2 @@
+#!/bin/sh
+/usr/osgi/mybin/ssh/start.sh &

@@ -1,0 +1,1531 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PT939G Control &amp; Status</title>
+  <style>
+    :root {
+      --bg: #f1f5f9;
+      --rail: #ffffff;
+      --card: #ffffff;
+      --hdr: #f8fafc;
+      --inp: #f8fafc;
+      --well: #e2e8f0;
+      --code-bg: #f8fafc;
+      --code-txt: #0f766e;
+      --bdr: #cbd5e1;
+      --txt: #0f172a;
+      --mut: #64748b;
+      --acc: #0284c7;
+      --grn: #16a34a;
+      --amb: #d97706;
+      --red: #dc2626;
+      --grid: #e2e8f0;
+    }
+
+    html.dark {
+      --bg: #12151c;
+      --rail: #161a23;
+      --card: #1b202b;
+      --hdr: #212734;
+      --inp: #12151c;
+      --well: #0f1218;
+      --code-bg: #141821;
+      --code-txt: #a7f3d0;
+      --bdr: #2b3242;
+      --txt: #e2e8f0;
+      --mut: #8b95a5;
+      --acc: #00a8e8;
+      --grn: #22c55e;
+      --amb: #f59e0b;
+      --red: #ef4444;
+      --grid: #232a38;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--txt);
+      font: 14px system-ui, -apple-system, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    header {
+      background: var(--rail);
+      border-bottom: 1px solid var(--bdr);
+      padding: 11px 18px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+
+    .brand-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .menu-btn {
+      display: none;
+      padding: 5px 9px;
+      font-size: .9rem;
+    }
+
+    .brand {
+      font-weight: 700;
+      font-size: 1rem;
+      color: var(--txt);
+      letter-spacing: .2px;
+    }
+
+    .badge {
+      background: rgba(22, 163, 74, .12);
+      color: var(--grn);
+      border: 1px solid rgba(22, 163, 74, .35);
+      padding: 2px 8px;
+      border-radius: 99px;
+      font-size: .72rem;
+      font-weight: 600;
+    }
+
+    .badge.err {
+      background: rgba(220, 38, 38, .12);
+      color: var(--red);
+      border-color: rgba(220, 38, 38, .35);
+    }
+
+    .hdr-right {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-size: .8rem;
+      color: var(--mut);
+    }
+
+    #toast {
+      font-size: .78rem;
+      color: var(--amb);
+      background: rgba(217, 119, 6, .12);
+      border: 1px solid rgba(217, 119, 6, .35);
+      padding: 2px 9px;
+      border-radius: 6px;
+      display: none;
+    }
+
+    #toast.show {
+      display: inline-block;
+    }
+
+    .shell {
+      display: flex;
+      flex: 1;
+      min-height: 0;
+    }
+
+    nav {
+      width: 196px;
+      flex-shrink: 0;
+      background: var(--rail);
+      border-right: 1px solid var(--bdr);
+      padding: 12px 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .nav-sec {
+      font-size: .68rem;
+      text-transform: uppercase;
+      letter-spacing: .06em;
+      color: var(--mut);
+      padding: 8px 10px 4px;
+      font-weight: 700;
+    }
+
+    .nav-btn {
+      width: 100%;
+      text-align: left;
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--txt);
+      padding: 8px 10px;
+      border-radius: 6px;
+      font-size: .84rem;
+      font-weight: 500;
+      cursor: pointer;
+    }
+
+    .nav-btn:hover {
+      background: var(--well);
+    }
+
+    .nav-btn.active {
+      background: rgba(2, 132, 199, .12);
+      border-color: rgba(2, 132, 199, .35);
+      color: var(--acc);
+      font-weight: 600;
+    }
+
+    html.dark .nav-btn.active {
+      background: rgba(0, 168, 232, .14);
+      border-color: rgba(0, 168, 232, .35);
+    }
+
+    main {
+      flex: 1;
+      max-width: 1040px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .tab-pane {
+      display: none;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .tab-pane.active {
+      display: flex;
+    }
+
+    .g2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+      gap: 14px;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--bdr);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+
+    .hdr {
+      background: var(--hdr);
+      padding: 9px 14px;
+      font-weight: 600;
+      font-size: .78rem;
+      text-transform: uppercase;
+      letter-spacing: .04em;
+      color: var(--acc);
+      border-bottom: 1px solid var(--bdr);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+
+    td {
+      padding: 8px 14px;
+      border-bottom: 1px solid var(--bdr);
+      font-size: .86rem;
+    }
+
+    td:first-child {
+      color: var(--mut);
+      width: 38%;
+    }
+
+    tr:last-child td {
+      border-bottom: none;
+    }
+
+    .bg {
+      background: var(--well);
+      height: 16px;
+      border-radius: 4px;
+      overflow: hidden;
+      position: relative;
+      border: 1px solid var(--bdr);
+    }
+
+    .fill {
+      height: 100%;
+      background: var(--acc);
+      transition: width .35s;
+    }
+
+    .ftxt {
+      position: absolute;
+      inset: 0;
+      text-align: center;
+      font-size: .72rem;
+      line-height: 15px;
+      font-weight: 600;
+      color: #fff;
+      text-shadow: 0 1px 2px rgba(0, 0, 0, .7);
+    }
+
+    .cw {
+      padding: 10px 14px;
+    }
+
+    .leg {
+      display: flex;
+      gap: 14px;
+      font-size: .78rem;
+      color: var(--mut);
+      margin-bottom: 6px;
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      display: inline-block;
+      margin-right: 5px;
+    }
+
+    canvas {
+      width: 100%;
+      height: 110px;
+      display: block;
+      background: var(--code-bg);
+      border: 1px solid var(--bdr);
+      border-radius: 4px;
+    }
+
+    pre {
+      padding: 14px;
+      font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace;
+      background: var(--code-bg);
+      color: var(--code-txt);
+      overflow-x: auto;
+      white-space: pre-wrap;
+      max-height: 360px;
+      overflow-y: auto;
+    }
+
+    .ap-item {
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--bdr);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .ap-item:last-child {
+      border-bottom: none;
+    }
+
+    .ap-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: .8rem;
+      color: var(--mut);
+    }
+
+    .ap-top b {
+      color: var(--txt);
+      font-size: .85rem;
+    }
+
+    .ap-fields {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .ap-fields input[type="text"],
+    .ap-fields input[type="password"] {
+      width: 155px;
+    }
+
+    .ap-chk {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: .8rem;
+      color: var(--txt);
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .ports {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+      gap: 8px;
+      padding: 12px 14px;
+    }
+
+    .port {
+      background: var(--inp);
+      border: 1px solid var(--bdr);
+      border-radius: 6px;
+      padding: 8px 6px;
+      text-align: center;
+      font-size: .78rem;
+      color: var(--mut);
+    }
+
+    .port b {
+      display: block;
+      font-size: .82rem;
+      margin-bottom: 2px;
+      color: var(--txt);
+    }
+
+    .port span {
+      font-size: .72rem;
+      color: var(--mut);
+    }
+
+    .port.up {
+      border-color: rgba(22, 163, 74, .45);
+      background: rgba(22, 163, 74, .10);
+    }
+
+    .port.up span {
+      color: var(--grn);
+    }
+
+    html.dark .port.up {
+      border-color: rgba(34, 197, 94, .45);
+      background: rgba(34, 197, 94, .12);
+    }
+
+    .ctrl-row {
+      padding: 12px 14px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      border-bottom: 1px solid var(--bdr);
+    }
+
+    .ctrl-row:last-child {
+      border-bottom: none;
+    }
+
+    select,
+    input {
+      background: var(--inp);
+      color: var(--txt);
+      border: 1px solid var(--bdr);
+      padding: 7px 11px;
+      border-radius: 6px;
+      font-size: .82rem;
+    }
+
+    input[type="checkbox"] {
+      padding: 0;
+    }
+
+    button {
+      background: var(--acc);
+      color: #fff;
+      border: 1px solid transparent;
+      padding: 7px 11px;
+      border-radius: 6px;
+      font-size: .82rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    button:hover {
+      filter: brightness(.92);
+    }
+
+    button.sec {
+      background: var(--hdr);
+      color: var(--txt);
+      border-color: var(--bdr);
+    }
+
+    button.sec:hover {
+      background: var(--well);
+      filter: none;
+    }
+
+    .btn-grn {
+      background: #15803d;
+      border-color: #166534;
+      color: #fff;
+    }
+
+    .btn-red {
+      background: #b91c1c;
+      border-color: #991b1b;
+      color: #fff;
+    }
+
+    .hint {
+      font-size: .78rem;
+      color: var(--mut);
+      padding: 0 14px 12px;
+    }
+
+    @media (max-width: 720px) {
+      .menu-btn {
+        display: inline-block;
+      }
+
+      nav {
+        display: none;
+        position: fixed;
+        top: 47px;
+        left: 0;
+        right: 0;
+        width: 100%;
+        z-index: 30;
+        border-right: none;
+        border-bottom: 1px solid var(--bdr);
+        box-shadow: 0 12px 28px rgba(0, 0, 0, .35);
+      }
+
+      nav.open {
+        display: flex;
+      }
+
+      .shell {
+        flex-direction: column;
+      }
+    }
+
+    @keyframes led-blink {
+
+      0%,
+      100% {
+        opacity: 1;
+      }
+
+      50% {
+        opacity: .45;
+      }
+    }
+
+    .port.blink {
+      animation: led-blink 1.1s infinite ease-in-out;
+    }
+  </style>
+
+</head>
+
+<body>
+  <header>
+    <div class="brand-wrap">
+      <button class="menu-btn" onclick="$('nav').classList.toggle('open')">Menu</button>
+      <div class="brand">PT939G &bull; AP</div>
+      <span class="badge" id="st">INIT</span>
+    </div>
+    <div class="hdr-right">
+      <span id="toast"></span>
+      <span id="hdr-ch">Ch --</span>
+      <span id="hdr-up">--</span>
+      <button class="sec" id="btn-theme" style="padding:3px 9px;font-size:.75rem" onclick="toggleTheme()">Dark</button>
+    </div>
+  </header>
+
+  <div class="shell">
+    <nav id="nav">
+      <div class="nav-sec">Status</div>
+      <button class="nav-btn active" data-tab="overview" onclick="openTab('overview', this)">Overview</button>
+      <button class="nav-btn" data-tab="wireless" onclick="openTab('wireless', this)">Wireless 5G</button>
+      <button class="nav-btn" data-tab="wireless2g" onclick="openTab('wireless2g', this)">Wireless 2.4G</button>
+      <button class="nav-btn" data-tab="system" onclick="openTab('system', this)">System &amp; Logs</button>
+    </nav>
+
+    <main>
+      <div class="tab-pane active" id="tab-overview">
+        <div class="card">
+          <div class="hdr"><span>Physical Switch Ports</span><span>EN751221 Switch</span></div>
+          <div class="ports">
+            <div class="port" id="p0"><b>LAN 1</b><span>--</span></div>
+            <div class="port" id="p1"><b>LAN 2</b><span>--</span></div>
+            <div class="port" id="p2"><b>LAN 3</b><span>--</span></div>
+            <div class="port" id="p3"><b>LAN 4</b><span>--</span></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="hdr">
+            <span>Front-Panel LEDs</span>
+            <button class="sec" style="padding:2px 8px;font-size:.72rem" onclick="toggleAllLeds()">Toggle All
+              LEDs</button>
+          </div>
+          <div class="ports" style="grid-template-columns:repeat(auto-fit,minmax(85px,1fr))">
+            <div class="port" id="l-pwr"><b>POWER</b><span>--</span></div>
+            <div class="port" id="l-pon"><b>PON</b><span>--</span></div>
+            <div class="port" id="l-los"><b>LOS</b><span>--</span></div>
+            <div class="port" id="l-inet"><b>INET</b><span>--</span></div>
+            <div class="port" id="l-5g"><b>5G</b><span>--</span></div>
+            <div class="port" id="l-2g"><b>2.4G</b><span>--</span></div>
+            <div class="port" id="l-tel"><b>TEL</b><span>--</span></div>
+            <div class="port" id="l-wps"><b>WPS</b><span>--</span></div>
+          </div>
+        </div>
+
+
+
+
+        <div class="g2">
+          <div class="card">
+            <div class="hdr">System &amp; Hardware</div>
+            <table>
+              <tr>
+                <td>Kernel</td>
+                <td id="kn">--</td>
+              </tr>
+              <tr>
+                <td>Firmware</td>
+                <td id="fw">--</td>
+              </tr>
+              <tr>
+                <td>Model</td>
+                <td id="md">--</td>
+              </tr>
+              <tr>
+                <td>CPU</td>
+                <td id="ci">--</td>
+              </tr>
+              <tr>
+                <td>Uptime</td>
+                <td id="up">--</td>
+              </tr>
+              <tr>
+                <td>Load Avg</td>
+                <td id="ld">--</td>
+              </tr>
+              <tr>
+                <td>Temp / Volt</td>
+                <td id="tm">--</td>
+              </tr>
+              <tr>
+                <td>USB Port</td>
+                <td id="us">--</td>
+              </tr>
+            </table>
+          </div>
+          <div class="card">
+            <div class="hdr">Resources &amp; Interfaces</div>
+            <table>
+              <tr>
+                <td>CPU Load</td>
+                <td>
+                  <div class="bg">
+                    <div class="fill" id="cb"></div>
+                    <div class="ftxt" id="ct">0%</div>
+                  </div>
+                </td>
+              </tr>
+              <tr>
+                <td>Memory</td>
+                <td>
+                  <div class="bg">
+                    <div class="fill" id="mb" style="background:var(--grn)"></div>
+                    <div class="ftxt" id="mt">--</div>
+                  </div>
+                </td>
+              </tr>
+              <tr>
+                <td>Flash (/osgi)</td>
+                <td>
+                  <div class="bg">
+                    <div class="fill" id="db" style="background:var(--amb)"></div>
+                    <div class="ftxt" id="dt">--</div>
+                  </div>
+                </td>
+              </tr>
+              <tr>
+                <td>5GHz Radio</td>
+                <td id="wf">--</td>
+              </tr>
+              <tr>
+                <td>Active Sockets</td>
+                <td id="cn">--</td>
+              </tr>
+              <tr>
+                <td>LAN (br0)</td>
+                <td id="ln">--</td>
+              </tr>
+            </table>
+          </div>
+          <div class="card">
+            <div class="hdr">
+              <span>Pi-hole DNS Summary</span>
+              <span id="pi-st" style="color:var(--mut)">CHECKING...</span>
+            </div>
+            <table>
+              <tr>
+                <td>Total Queries (24h)</td>
+                <td id="pi-tot">--</td>
+              </tr>
+              <tr>
+                <td>Queries Blocked</td>
+                <td id="pi-blk">--</td>
+              </tr>
+              <tr>
+                <td>Percent Blocked</td>
+                <td>
+                  <div class="bg">
+                    <div class="fill" id="pb" style="background:var(--red)"></div>
+                    <div class="ftxt" id="pt">0.0%</div>
+                  </div>
+                </td>
+              </tr>
+            </table>
+          </div>
+        </div>
+
+        <div class="g2">
+          <div class="card">
+            <div class="hdr"><span>Realtime CPU</span><span id="cpu-live">0%</span></div>
+            <div class="cw">
+              <div class="leg"><span><i class="dot" style="background:var(--acc)"></i>CPU % (2s)</span></div>
+              <canvas id="c1"></canvas>
+            </div>
+          </div>
+          <div class="card">
+            <div class="hdr"><span>WiFi</span><span id="nl">0.0 KB/s</span></div>
+            <div class="cw">
+              <div class="leg"><span><i class="dot" style="background:var(--grn)"></i>RX</span><span><i class="dot"
+                    style="background:var(--amb)"></i>TX</span></div>
+              <canvas id="c2"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="hdr"><span>ARP Table (LAN Devices)</span><span>br0</span></div>
+          <pre id="arp">Loading...</pre>
+        </div>
+
+      </div>
+
+
+      <div class="tab-pane" id="tab-wireless">
+        <div class="card">
+          <div class="hdr">
+            <span>5GHz Shared Radio (Applies to All Active 5GHz APs)</span>
+            <span id="pwr-live">Tx: --%</span>
+          </div>
+
+          <div class="ctrl-row">
+            <label>Channel:</label>
+            <select id="sel-ch">
+              <option value="0">Auto</option>
+              <option value="36">Ch 36 (5180 MHz)</option>
+              <option value="40">Ch 40 (5200 MHz)</option>
+              <option value="44">Ch 44 (5220 MHz)</option>
+              <option value="48">Ch 48 (5240 MHz)</option>
+              <option value="52">Ch 52 (5260 MHz DFS)</option>
+              <option value="56">Ch 56 (5280 MHz DFS)</option>
+              <option value="60">Ch 60 (5300 MHz DFS)</option>
+              <option value="64">Ch 64 (5320 MHz DFS)</option>
+              <option value="149">Ch 149 (5745 MHz)</option>
+              <option value="153">Ch 153 (5765 MHz)</option>
+              <option value="157">Ch 157 (5785 MHz)</option>
+              <option value="161">Ch 161 (5805 MHz)</option>
+            </select>
+            <button onclick="act('ch',$('sel-ch').value)">Apply</button>
+
+            <label style="margin-left:8px">Width:</label>
+            <select id="sel-bw">
+              <option value="1">80 MHz (VHT80)</option>
+              <option value="0">40 MHz (HT40)</option>
+            </select>
+            <button onclick="act('bw',$('sel-bw').value)">Apply</button>
+
+            <label style="margin-left:8px">Tx Power:</label>
+            <select id="sel-pw">
+              <option value="100">100% (Max)</option>
+              <option value="75">75% (High)</option>
+              <option value="50">50% (Med)</option>
+              <option value="25">25% (Low)</option>
+            </select>
+            <button onclick="act('pwr',$('sel-pw').value)">Apply</button>
+          </div>
+          <div class="ctrl-row">
+            <button class="btn-grn" onclick="act('save','1')">Save to Flash</button>
+            <button class="sec" id="btn-apon" onclick="toggleRadio()">Turn 5GHz Radio OFF</button>
+          </div>
+          <div class="hint">Channel, width, and Tx power apply to all enabled APs. Click Apply on each setting
+            first, then Save to Flash to persist across reboots.</div>
+        </div>
+
+        <div class="card">
+          <div class="hdr"><span>5GHz Virtual APs (Individual SSID &amp; Security)</span><span>rai0 &ndash; rai3</span>
+          </div>
+          <div id="ap-list-5g">
+            <div class="ap-item" style="color:var(--mut)">Loading 5GHz APs...</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="hdr">
+            <span>Nearby 5GHz Networks (rai0)</span>
+            <span style="display:flex;gap:6px">
+              <button class="sec" style="padding:3px 9px;font-size:.75rem" onclick="loadStat5()">Radio Stats</button>
+              <button style="padding:3px 9px;font-size:.75rem" onclick="scanWifi()">Scan 5GHz Neighbors</button>
+            </span>
+          </div>
+
+          <pre id="survey">Not scanned yet. Click "Scan 5GHz Neighbors" above.</pre>
+        </div>
+      </div>
+
+      <div class="tab-pane" id="tab-wireless2g">
+        <div class="card">
+          <div class="hdr">
+            <span>2.4GHz Shared Radio (Applies to All Active 2.4GHz APs)</span>
+            <span id="pwr2-live">Tx: --%</span>
+          </div>
+
+          <div class="ctrl-row">
+            <label>Channel:</label>
+            <select id="sel-ch2">
+              <option value="0">Auto</option>
+              <option value="1">Ch 1 (2412 MHz)</option>
+              <option value="2">Ch 2 (2417 MHz)</option>
+              <option value="3">Ch 3 (2422 MHz)</option>
+              <option value="4">Ch 4 (2427 MHz)</option>
+              <option value="5">Ch 5 (2432 MHz)</option>
+              <option value="6">Ch 6 (2437 MHz)</option>
+              <option value="7">Ch 7 (2442 MHz)</option>
+              <option value="8">Ch 8 (2447 MHz)</option>
+              <option value="9">Ch 9 (2452 MHz)</option>
+              <option value="10">Ch 10 (2457 MHz)</option>
+              <option value="11">Ch 11 (2462 MHz)</option>
+            </select>
+            <button onclick="act('ch2',$('sel-ch2').value)">Apply</button>
+
+            <label style="margin-left:8px">Width:</label>
+            <select id="sel-bw2">
+              <option value="0">20 MHz (HT20)</option>
+              <option value="1">40 MHz (HT40)</option>
+            </select>
+            <button onclick="act('bw2',$('sel-bw2').value)">Apply</button>
+
+            <label style="margin-left:8px">Tx Power:</label>
+            <select id="sel-pw2">
+              <option value="100">100% (Max)</option>
+              <option value="75">75% (High)</option>
+              <option value="50">50% (Med)</option>
+              <option value="25">25% (Low)</option>
+            </select>
+            <button onclick="act('pwr2',$('sel-pw2').value)">Apply</button>
+          </div>
+          <div class="ctrl-row">
+            <button class="btn-grn" onclick="act('save','1')">Save to Flash</button>
+            <button class="sec" id="btn-apon2" onclick="toggleRadio2()">Turn 2.4GHz Radio ON</button>
+          </div>
+          <div class="hint">Channel, width, and Tx power apply to all enabled APs. Click Apply on each setting first,
+            then Save to Flash to persist across reboots.</div>
+        </div>
+
+        <div class="card">
+          <div class="hdr"><span>2.4GHz Virtual APs (Individual SSID &amp; Security)</span><span>ra0 &ndash; ra3</span>
+          </div>
+          <div id="ap-list-2g">
+            <div class="ap-item" style="color:var(--mut)">Loading 2.4GHz APs...</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="hdr">
+            <span>Nearby 2.4GHz Networks (ra0)</span>
+            <button style="padding:3px 9px;font-size:.75rem" onclick="scanWifi2()">Scan 2.4GHz Neighbors</button>
+          </div>
+          <pre id="survey2">Not scanned yet. Click "Scan 2.4GHz Neighbors" above.</pre>
+        </div>
+      </div>
+
+
+
+
+      <div class="tab-pane" id="tab-system">
+        <div class="card">
+          <div class="hdr">
+            <span>Power, Persistence &amp; Backup</span>
+            <button class="sec" style="padding:3px 9px;font-size:.75rem"
+              onclick="$('restore-box').open = !$('restore-box').open">Restore Guide</button>
+          </div>
+          <div class="ctrl-row">
+            <button class="btn-grn" onclick="act('save','1')">Save Config to Flash</button>
+            <button onclick="window.location.href='/cgi-bin/ctrl?cmd=backup'">Download Backup (.tar.gz)</button>
+            <select id="sel-tz">
+              <option value="NPT-5:45">Nepal (UTC+5:45)</option>
+              <option value="UTC0">UTC (GMT+0)</option>
+              <option value="IST-5:30">India (UTC+5:30)</option>
+              <option value="CST-8">China / SG (UTC+8)</option>
+              <option value="JST-9">Japan (UTC+9)</option>
+              <option value="GMT0BST,M3.5.0/1,M10.5.0">UK (GMT/BST)</option>
+              <option value="EST5EDT,M3.2.0,M11.1.0">US Eastern</option>
+              <option value="PST8PDT,M3.2.0,M11.1.0">US Pacific</option>
+            </select>
+            <button class="sec" onclick="applyTz()">Set TZ</button>
+            <button class="sec" onclick="syncClock()">Sync Clock</button>
+            <button class="btn-red" style="margin-left:auto"
+              onclick="if(confirm('Reboot router now?')) act('reboot','1')">Reboot Router</button>
+          </div>
+
+          <div class="hint">Backup archives <code>/usr/osgi/mybin</code> (SSH, BusyBox, Web UI) and your
+            <code>remote_ctl/remote_ctrl_client</code> boot hook.
+          </div>
+          <details id="restore-box" style="border-top:1px solid rgba(43,50,66,.55)">
+            <summary style="display:none"></summary>
+            <pre style="max-height:none;">1. Get Shell Access on a Fresh / Reset PT939G:
+   - Log into the stock web UI or telnet/serial console as CMCCAdmin.
+   - Ensure /usr/osgi is mounted writable (rw).
+
+2. Transfer the Backup Archive to /tmp on the Router:
+   - From your PC (via HTTP server or SCP):
+     scp pt939g-custom-backup.tar.gz CMCCAdmin@&lt;ROUTER_IP&gt;:/tmp/
+     (Or host on PC with `python3 -m http.server` and run on router:
+      wget http://&lt;PC_IP&gt;:8000/pt939g-custom-backup.tar.gz -O /tmp/backup.tar.gz)
+
+3. Extract Directly to Root (/) &amp; Fix Permissions:
+   tar -xzf /tmp/backup.tar.gz -C /
+   chmod +x /usr/osgi/remote_ctl/remote_ctrl_client
+   chmod +x /usr/osgi/mybin/ssh/start.sh /usr/osgi/mybin/busybox /usr/osgi/mybin/www/cgi-bin/*
+
+4. Start Services Immediately (or Reboot):
+   /usr/osgi/mybin/ssh/start.sh &amp;
+   rm -f /tmp/backup.tar.gz</pre>
+          </details>
+        </div>
+
+
+        <div class="card">
+          <div class="hdr">
+            <span>LAN Bridge &amp; Legacy Services</span>
+            <span id="boa-st" style="color:var(--mut)">Boa: --</span>
+          </div>
+          <div class="ctrl-row">
+            <label>AP Static IP:</label>
+            <input id="inp-ip" type="text" placeholder="192.168.1.250"
+              style="border:1px solid var(--bdr);padding:7px 11px;border-radius:6px;font-size:.82rem;width:150px">
+            <button onclick="changeLanIp()">Apply IP</button>
+
+            <button class="sec" id="btn-dhcp" style="margin-left:8px" onclick="toggleDhcp()">DHCP: OFF</button>
+            <button class="sec" id="btn-boa" onclick="toggleBoa()">Stop Stock UI (8080)</button>
+            <button class="btn-grn" onclick="act('save','1')">Save Config to Flash</button>
+          </div>
+          <div class="hint">Keep DHCP OFF when operating as a secondary AP behind your main router.</div>
+        </div>
+
+
+        <div class="card">
+          <div class="hdr"><span>Network Diagnostics</span><span>ping</span></div>
+          <div class="ctrl-row">
+            <input id="diag-host" type="text" value="1.1.1.1" placeholder="IP or hostname"
+              style="border:1px solid var(--bdr);padding:7px 11px;border-radius:6px;font-size:.82rem;min-width:180px">
+            <button onclick="runDiag('ping')">Ping (3x)</button>
+          </div>
+          <pre id="diag-out">Enter a host or IP (e.g., 192.168.1.1, 1.1.1.1, google.com) and run a test.</pre>
+        </div>
+
+        <div class="card">
+          <div class="hdr"><span>Admin Password (Boa)</span><span id="adm-user" style="color:var(--mut)">--</span></div>
+          <div class="ctrl-row">
+            <label>Username: </label>
+            <input type="text" value="CMCCAdmin" readonly aria-label="Boa username"
+              style="color:var(--mut);border:1px solid var(--bdr);padding:7px 11px;border-radius:6px;font-size:.82rem;width:125px;cursor:default">
+            <label>Password: </label>
+            <input id="inp-adm" type="password" maxlength="32" placeholder="Password (4-32)"
+              style="border:1px solid var(--bdr);padding:7px 11px;border-radius:6px;font-size:.82rem;width:180px">
+            <button class="sec" type="button"
+              onclick="const p=$('inp-adm');const s=p.type==='password';p.type=s?'text':'password';this.textContent=s?'Hide':'Show'">Show</button>
+            <button type="button" onclick="saveAdmPass()">Apply</button>
+            <button class="btn-grn" onclick="act('save','1')">Save Config to Flash</button>
+          </div>
+          <div class="hint">Updates stock Boa login (port 8080). Click Save Config to Flash to keep across reboots; does
+            not change SSH.</div>
+        </div>
+
+
+        <div class="card">
+          <div class="hdr">
+            <span>Kernel Ring Buffer (dmesg tail)</span>
+            <button class="sec" style="padding:3px 9px;font-size:.75rem" onclick="loadLog()">Refresh Log</button>
+          </div>
+          <pre id="dmesg">Click "Refresh Log" to load kernel messages.</pre>
+        </div>
+      </div>
+
+    </main>
+  </div>
+
+
+  <script>
+
+    document.addEventListener('click', e => {
+      if (!e.target.closest('nav') && !e.target.closest('.menu-btn')) {
+        $('nav').classList.remove('open');
+      }
+    });
+
+
+
+
+    const N = 45, ch = Array(N).fill(0), rh = Array(N).fill(0), th = Array(N).fill(0);
+    let pRx = null, pTx = null, pT = null, toastTimer = null;
+    const $ = id => document.getElementById(id);
+
+    const setTxt = (id, v) => { const el = $(id); if (el) el.textContent = v; };
+    const setVal = (id, v) => {
+      const el = $(id);
+      if (!el || document.activeElement === el) return;
+      if (el.tagName === 'SELECT' && ![...el.options].some(o => o.value === String(v))) return;
+      el.value = String(v);
+    };
+
+
+    function applyTheme(dark) {
+      document.documentElement.classList.toggle('dark', dark);
+      setTxt('btn-theme', dark ? 'Light' : 'Dark');
+    }
+
+    function toggleTheme() {
+      const dark = !document.documentElement.classList.contains('dark');
+      localStorage.setItem('theme', dark ? 'dark' : 'light');
+      applyTheme(dark);
+      draw('c1', [ch], ['#00a8e8'], 100);
+      draw('c2', [rh, th], ['#22c55e', '#f59e0b'], Math.max(100, ...rh, ...th));
+    }
+
+    applyTheme(localStorage.getItem('theme') === 'dark');
+
+
+    function barCol(pct, base) {
+      if (pct >= 85) return 'var(--red)';
+      if (pct >= 65) return 'var(--amb)';
+      return base;
+    }
+
+
+    function showToast(msg) {
+      const el = $('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove('show'), 4500);
+    }
+
+    let curTab = 'overview';
+    let pollTimer = null;
+    // let polling = false;
+
+    function openTab(name, btn) {
+      if (!$('tab-' + name)) name = 'overview';
+      curTab = name;
+      document.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active'));
+      document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+      $('tab-' + name).classList.add('active');
+      const activeBtn = btn || document.querySelector('.nav-btn[data-tab="' + name + '"]');
+      if (activeBtn) activeBtn.classList.add('active');
+      $('nav').classList.remove('open');
+      history.replaceState(null, '', '#' + name);
+      if (name === 'system') loadLog();
+
+      clearTimeout(pollTimer);
+      pollTimer = null;
+      if (curTab === 'overview') {
+        loop();
+      } else {
+        pollOnce();
+      }
+    }
+
+
+
+    function fb(b) {
+      b = Number(b) || 0;
+      if (b > 1073741824) return (b / 1073741824).toFixed(2) + ' GB';
+      if (b > 1048576) return (b / 1048576).toFixed(1) + ' MB';
+      return (b / 1024).toFixed(0) + ' KB';
+    }
+
+    function fr(k) {
+      return k > 1024 ? (k / 1024).toFixed(2) + ' MB/s' : Number(k).toFixed(1) + ' KB/s';
+    }
+
+    function draw(id, ser, col, mx) {
+      const c = $(id), dpr = window.devicePixelRatio || 1;
+      const rect = c.getBoundingClientRect();
+      const w = Math.max(200, Math.round(rect.width || 400));
+      const h = Math.max(80, Math.round(rect.height || 110));
+      if (c.width !== w * dpr || c.height !== h * dpr) {
+        c.width = w * dpr;
+        c.height = h * dpr;
+      }
+      const x = c.getContext('2d');
+      x.save();
+      x.scale(dpr, dpr);
+      x.clearRect(0, 0, w, h);
+      // x.strokeStyle = '#232a38';
+      x.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue('--grid').trim();
+
+      x.lineWidth = 1;
+      for (let i = 1; i < 4; i++) {
+        x.beginPath(); x.moveTo(0, h * i / 4); x.lineTo(w, h * i / 4); x.stroke();
+      }
+      ser.forEach((a, j) => {
+        x.strokeStyle = col[j];
+        x.lineWidth = 2;
+        x.beginPath();
+        a.forEach((v, i) => {
+          const px = (i / (N - 1)) * w, py = h - Math.min(1, v / mx) * (h - 8) - 4;
+          i === 0 ? x.moveTo(px, py) : x.lineTo(px, py);
+        });
+        x.stroke();
+      });
+      x.restore();
+    }
+
+    async function runDiag(cmd) {
+      const host = ($('diag-host').value || '').trim() || '1.1.1.1';
+      $('diag-out').textContent = 'Running ' + cmd + ' ' + host + '...';
+      try {
+        const r = await fetch('/cgi-bin/ctrl?cmd=' + cmd + '&val=' + encodeURIComponent(host));
+        const d = await r.json();
+        $('diag-out').textContent = (d.out || '').trim() || 'No output';
+      } catch (e) {
+        $('diag-out').textContent = 'Error: ' + e.message;
+      }
+    }
+
+
+    async function act(cmd, val) {
+      showToast('Applying...');
+      try {
+        const r = await fetch('/cgi-bin/ctrl?cmd=' + encodeURIComponent(cmd) + '&val=' + encodeURIComponent(val));
+        const d = await r.json();
+        showToast(d.msg || 'Done');
+        // if (cmd === 'ch' || cmd === 'pwr') setTimeout(pollOnce, 600);
+        // if (['ch', 'pwr', 'bw', 'ssid', 'psk'].includes(cmd)) setTimeout(pollOnce, 600);
+        // if (['ch', 'pwr', 'bw', 'ap5g', 'ap2g'].includes(cmd)) setTimeout(pollOnce, 600);
+        if ([
+          'ch', 'pwr', 'bw', 'apon', 'ap5g',
+          'ch2', 'pwr2', 'bw2', 'apon2', 'ap2g',
+          'tz', 'time', 'dhcp', 'boa'
+        ].includes(cmd)) setTimeout(pollOnce, 600);
+
+
+      } catch (e) {
+        showToast('Error: ' + e.message);
+      }
+    }
+
+    async function scanWifi() {
+      showToast('Scanning 5GHz band (2s)...');
+      $('survey').textContent = 'Scanning...';
+      try {
+        const r = await fetch('/cgi-bin/ctrl?cmd=scan');
+        const d = await r.json();
+        $('survey').textContent = (d.scan || '').trim() || 'No neighbor APs found';
+        showToast('Scan complete');
+      } catch (e) {
+        showToast('Scan failed: ' + e.message);
+      }
+    }
+
+    async function loadLog() {
+      $('dmesg').textContent = 'Loading dmesg...';
+      try {
+        const r = await fetch('/cgi-bin/ctrl?cmd=log');
+        const d = await r.json();
+        $('dmesg').textContent = (d.log || '').trim() || 'Empty log';
+      } catch (e) {
+        $('dmesg').textContent = 'Failed to load log: ' + e.message;
+      }
+    }
+
+    let ledState = [0, 0, 1, 0, 1, 0, 0, 0];
+
+    async function toggleAllLeds() {
+      await act('led', 'toggle');
+      pollOnce();
+    }
+
+    async function syncClock() {
+      const d = new Date(), p = n => String(n).padStart(2, '0');
+      const ts = d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + p(d.getHours()) + p(d.getMinutes()) + '.' + p(d.getSeconds());
+      await act('time', ts);
+      pollOnce();
+    }
+
+    let radioOn = 1;
+    async function toggleRadio() {
+      if (radioOn && !radio2On) {
+        if (!confirm('Warning: 2.4GHz is currently OFF. Turning off 5GHz will disable ALL Wi-Fi and may lock you out unless you use Ethernet. Continue?')) return;
+      }
+      await act('apon', radioOn ? '0' : '1');
+      setTimeout(pollOnce, 600);
+    }
+
+    let radio2On = 0;
+    async function toggleRadio2() {
+      if (radio2On && !radioOn) {
+        if (!confirm('Warning: 5GHz is currently OFF. Turning off 2.4GHz will disable ALL Wi-Fi and may lock you out unless you use Ethernet. Continue?')) return;
+      }
+      await act('apon2', radio2On ? '0' : '1');
+      setTimeout(pollOnce, 600);
+    }
+
+    async function scanWifi2() {
+      showToast('Scanning 2.4GHz band (2s)...');
+      setTxt('survey2', 'Scanning...');
+      try {
+        const r = await fetch('/cgi-bin/ctrl?cmd=scan2');
+        const d = await r.json();
+        setTxt('survey2', (d.scan || '').trim() || 'No 2.4GHz APs found');
+        showToast('2.4GHz scan complete');
+      } catch (e) {
+        showToast('Scan failed: ' + e.message);
+      }
+    }
+
+    let dhcpOn = 0, boaOn = 1;
+
+    const apsCache = { '5g': [], '2g': [] };
+    const selIdx = { '5g': 0, '2g': 0 };
+    const apsLoaded = { '5g': false, '2g': false };
+
+    function fillApForm(band) {
+      const ap = apsCache[band].find(x => x.i === selIdx[band]) || apsCache[band][0];
+      if (!ap) return;
+      selIdx[band] = ap.i;
+      $(`${band}-sel`).value = String(ap.i);
+      $(`${band}-ss`).value = ap.ssid || '';
+      $(`${band}-au`).value = ap.auth || 'WPA2PSK';
+      $(`${band}-pw`).value = ap.psk || '';
+      $(`${band}-pw`).disabled = $(`${band}-au`).value === 'OPEN';
+      $(`${band}-mx`).value = String(ap.maxsta ?? 0);
+      $(`${band}-en`).checked = ap.en === 1;
+      $(`${band}-hd`).checked = ap.hd === 1;
+      $(`${band}-is`).checked = ap.iso === 1;
+      $(`${band}-wm`).checked = ap.wmm !== 0;
+      const st = $(`${band}-st`);
+      st.textContent = ap.en === 1 ? 'ACTIVE' : 'DISABLED';
+      st.style.color = ap.en === 1 ? 'var(--grn)' : 'var(--mut)';
+    }
+
+
+    function renderAps(band, list) {
+      const box = $('ap-list-' + band);
+      if (!box || !Array.isArray(list)) return;
+      const ifPfx = band === '5g' ? 'rai' : 'ra';
+      apsCache[band] = list;
+      if (!box.dataset.ready) {
+        box.innerHTML = `
+      <div class="ap-item">
+        <div class="ap-top">
+          <select id="${band}-sel" onchange="selIdx['${band}']=Number(this.value);fillApForm('${band}')">
+            ${list.map(ap => `<option value="${ap.i}">AP ${ap.i + 1} (${ifPfx}${ap.i})</option>`).join('')}
+          </select>
+          <span id="${band}-st">--</span>
+        </div>
+        <div class="ap-fields">
+          <input id="${band}-ss" type="text" maxlength="32" placeholder="SSID">
+          <select id="${band}-au" onchange="$('${band}-pw').disabled=this.value==='OPEN'">
+            <option value="WPA2PSK">WPA2-PSK (AES)</option>
+            <option value="WPAPSKWPA2PSK">WPA/WPA2 Mixed</option>
+            <option value="OPEN">Open (None)</option>
+          </select>
+          <input id="${band}-pw" type="password" maxlength="63" placeholder="Password (8-63)">
+          <button class="sec" type="button" onclick="const p=$('${band}-pw');const s=p.type==='password';p.type=s?'text':'password';this.textContent=s?'Hide':'Show'">Show</button>
+          <label class="ap-chk" title="0 = no per-AP cap (radio max is 49)">
+            Max clients
+              <input id="${band}-mx" type="number" min="0" max="49" style="border:1px solid var(--bdr);padding:6px 8px;border-radius:6px;font-size:.82rem;width:64px">
+          </label>
+        </div>
+        <div class="ap-fields">
+          <label class="ap-chk"><input id="${band}-en" type="checkbox"> Enabled</label>
+          <label class="ap-chk"><input id="${band}-hd" type="checkbox"> Hidden</label>
+          <label class="ap-chk"><input id="${band}-is" type="checkbox"> Isolated</label>
+          <label class="ap-chk"><input id="${band}-wm" type="checkbox"> WMM</label>
+          <button type="button" onclick="saveAp('${band}')">Apply</button>
+          <button class="btn-grn" onclick="act('save','1')">Save to Flash</button>
+        </div>
+        <div class="hint">Click Apply on each setting first, then Save to Flash to persist across reboots.</div>
+        <details style="margin-top:4px;color:var(--mut);font-size:.78rem">
+          <summary style="cursor:pointer;">Option notes</summary>
+          <div style="padding-top:6px;line-height:1.5">
+            <b>Enabled:</b> Brings VAP up and bridges to br0.<br>
+            <b>Hidden:</b> Omits SSID beacon; weak privacy, can slow roaming.<br>
+            <b>Isolated:</b> Blocks wireless client-to-client on this AP only; LAN and Pi-hole stay reachable.<br>
+            <b>WMM:</b> Keep on; turning it off caps 802.11n/ac to 54 Mbps.<br>
+            <b>Max clients:</b> 0 = unlimited, hardware cap is 49.
+          </div>
+        </details>
+      </div>`;
+        box.dataset.ready = '1';
+      }
+      if (!apsLoaded[band]) {
+        apsLoaded[band] = true;
+        fillApForm(band);
+      }
+    }
+
+
+    async function saveAp(band) {
+      const idx = selIdx[band];
+      const ss = ($(`${band}-ss`).value || '').trim();
+      const au = $(`${band}-au`).value || 'WPA2PSK';
+      const pw = $(`${band}-pw`).value || '';
+      const en = $(`${band}-en`).checked ? 1 : 0;
+      const hd = $(`${band}-hd`).checked ? 1 : 0;
+      const iso = $(`${band}-is`).checked ? 1 : 0;
+      const wmm = $(`${band}-wm`).checked ? 1 : 0;
+      const mx = Math.min(49, Math.max(0, Number($(`${band}-mx`).value) || 0));
+      if (band === '5g' && idx === 0 && en === 0 && !radio2On) {
+        if (!confirm('Disabling primary 5GHz AP while 2.4GHz is OFF cuts all Wi-Fi. Continue?')) return;
+      }
+      apsLoaded[band] = false;
+      await act(band === '5g' ? 'ap5g' : 'ap2g', `${idx}|${ss}|${pw}|${en}|${hd}|${au}|${iso}|${wmm}|${mx}`);
+    }
+
+
+
+    async function changeLanIp() {
+      const ip = ($('inp-ip').value || '').trim();
+      if (!ip) return;
+      if (!confirm('Change AP IP to ' + ip + '? You will be redirected to http://' + ip + ':8081')) return;
+      await act('lanip', ip);
+      setTimeout(() => { location.href = 'http://' + ip + ':8081/#system'; }, 2000);
+    }
+
+    async function toggleDhcp() {
+      if (!dhcpOn && !confirm('Warning: Turning DHCP ON in secondary AP mode can conflict with your main router. Continue?')) return;
+      await act('dhcp', dhcpOn ? '0' : '1');
+      setTimeout(pollOnce, 600);
+    }
+
+    async function toggleBoa() {
+      await act('boa', boaOn ? '0' : '1');
+      setTimeout(pollOnce, 500);
+    }
+
+    async function applyTz() {
+      await act('tz', $('sel-tz').value);
+      pollOnce();
+    }
+
+    async function saveAdmPass() {
+      const pw = $('inp-adm').value || '';
+      await act('admpass', pw);
+    }
+
+    async function loadStat5() {
+      showToast('Reading 5GHz stats...');
+      try {
+        const r = await fetch('/cgi-bin/ctrl?cmd=stat5');
+        const d = await r.json();
+        setTxt('survey', (d.out || '').trim() || 'No stats');
+      } catch (e) {
+        showToast('Error: ' + e.message);
+      }
+    }
+
+
+
+    let polling = false;
+
+    async function pollOnce() {
+      if (polling) return;
+      polling = true;
+
+      try {
+        const r = await fetch('/cgi-bin/api?tab=' + encodeURIComponent(curTab));
+        const d = await r.json(), now = Date.now();
+        if (d.adm_user !== undefined) setTxt('adm-user', d.adm_user);
+        if (d.adm_pass !== undefined) setVal('inp-adm', d.adm_pass);
+
+
+        if (d.sys_time) setTxt('sys-clock', d.sys_time);
+        if (d.sys_tz) setVal('sel-tz', d.sys_tz);
+        if (d.lan_ip !== undefined) setVal('inp-ip', d.lan_ip);
+
+        if (d.dhcp_on !== undefined) {
+          dhcpOn = Number(d.dhcp_on);
+          setTxt('btn-dhcp', dhcpOn ? 'DHCP Server: ON' : 'DHCP Server: OFF');
+        }
+        if (d.boa_on !== undefined) {
+          boaOn = Number(d.boa_on);
+          setTxt('btn-boa', boaOn ? 'Stop Stock UI (8080)' : 'Start Stock UI (8080)');
+          setTxt('boa-st', boaOn ? 'Stock Boa: Running' : 'Stock Boa: Stopped');
+        }
+
+        if (d.wifi_sum !== undefined) {
+          setTxt('hdr-ch', d.wifi_sum);
+          setTxt('wf', d.wifi_sum);
+        }
+        if (d.wifi_on !== undefined) {
+          radioOn = Number(d.wifi_on);
+          setTxt('btn-apon', radioOn ? 'Turn 5GHz Radio OFF' : 'Turn 5GHz Radio ON');
+        }
+        if (d.wifi_ch !== undefined) setVal('sel-ch', d.wifi_ch);
+        if (d.wifi_bw !== undefined) setVal('sel-bw', d.wifi_bw);
+        if (d.wifi_pwr !== undefined) {
+          setTxt('pwr-live', radioOn ? ('Tx: ' + (d.wifi_pwr || 100) + '%') : 'OFF');
+          setVal('sel-pw', d.wifi_pwr);
+        }
+
+        if (d.w2g_on !== undefined) {
+          radio2On = Number(d.w2g_on);
+          setTxt('btn-apon2', radio2On ? 'Turn 2.4GHz Radio OFF' : 'Turn 2.4GHz Radio ON');
+          setTxt('pwr2-live', radio2On ? ('Tx: ' + (d.w2g_pwr || 100) + '%') : 'OFF');
+        }
+        if (d.w2g_ch !== undefined) setVal('sel-ch2', d.w2g_ch);
+        if (d.w2g_bw !== undefined) setVal('sel-bw2', d.w2g_bw);
+        if (d.w2g_pwr !== undefined) setVal('sel-pw2', d.w2g_pwr);
+
+        if (d.aps_5g) renderAps('5g', d.aps_5g);
+        if (d.aps_2g) renderAps('2g', d.aps_2g);
+        if (d.uptime !== undefined) {
+          setTxt('up', d.uptime);
+          setTxt('hdr-up', 'Up: ' + d.uptime);
+          setTxt('ld', d.load);
+          setTxt('tm', d.temp + ' °C (' + d.volt + ' V)');
+          setTxt('us', d.usb);
+          setTxt('cn', d.conns);
+          setTxt('ln', 'RX ' + fb(d.rx_lan) + ' / TX ' + fb(d.tx_lan));
+          if (d.kern !== undefined) setTxt('kn', d.kern);
+          if (d.fw !== undefined) setTxt('fw', d.fw);
+          if (d.model !== undefined) setTxt('md', d.model);
+          if (d.cpu_info !== undefined) setTxt('ci', d.cpu_info);
+
+
+
+          const cpu = Number(d.cpu) || 0;
+          if ($('cb')) { $('cb').style.width = cpu + '%'; $('cb').style.background = barCol(cpu, 'var(--acc)'); }
+          setTxt('ct', cpu + '%');
+          setTxt('cpu-live', cpu + '%');
+
+          const memTot = Math.max(1, Number(d.mem_total) || 1);
+          const memUsed = Number(d.mem_used) || 0;
+          const mp = Math.min(100, Math.max(0, Math.round((memUsed / memTot) * 100)));
+          if ($('mb')) { $('mb').style.width = mp + '%'; $('mb').style.background = barCol(mp, 'var(--grn)'); }
+          setTxt('mt', memUsed + '/' + memTot + ' MB (' + mp + '%)');
+
+          const dp = Math.min(100, Math.max(0, Number(d.disk_pct) || 0));
+          if ($('db')) { $('db').style.width = dp + '%'; $('db').style.background = barCol(dp, 'var(--acc)'); }
+          setTxt('dt', (Number(d.disk_used) || 0) + '/' + (Number(d.disk_total) || 116) + ' MB (' + dp + '%)');
+
+          ch.push(cpu); ch.shift();
+          draw('c1', [ch], ['#00a8e8'], 100);
+
+          const rx5 = Number(d.rx_5g) || 0, tx5 = Number(d.tx_5g) || 0;
+          if (pRx !== null && now > pT) {
+            const dt = (now - pT) / 1000;
+            const dRx = rx5 >= pRx ? (rx5 - pRx) : (rx5 + 4294967296 - pRx);
+            const dTx = tx5 >= pTx ? (tx5 - pTx) : (tx5 + 4294967296 - pTx);
+            const rr = Math.max(0, dRx / 1024 / dt);
+            const tr = Math.max(0, dTx / 1024 / dt);
+            rh.push(rr); rh.shift(); th.push(tr); th.shift();
+            const pk = Math.max(100, ...rh, ...th);
+            draw('c2', [rh, th], ['#22c55e', '#f59e0b'], pk);
+            setTxt('nl', 'RX ' + fr(rr) + ' | TX ' + fr(tr));
+          }
+          pRx = rx5; pTx = tx5; pT = now;
+
+          if (d.pi_ok === 1) {
+            if ($('pi-st')) { $('pi-st').textContent = 'ONLINE'; $('pi-st').style.color = 'var(--grn)'; }
+            setTxt('pi-tot', Number(d.pi_tot || 0).toLocaleString());
+            setTxt('pi-blk', Number(d.pi_blk || 0).toLocaleString());
+            const pp = Math.min(100, Math.max(0, parseFloat(d.pi_pct) || 0));
+            if ($('pb')) $('pb').style.width = pp + '%';
+            setTxt('pt', pp.toFixed(1) + '%');
+          } else if ($('pi-st')) {
+            $('pi-st').textContent = 'UNREACHABLE';
+            $('pi-st').style.color = 'var(--amb)';
+          }
+
+          if (d.ports) {
+            String(d.ports).split(',').forEach((v, i) => {
+              const el = $('p' + i);
+              if (!el) return;
+              const st = v.trim(), up = st !== '' && st.toLowerCase() !== 'down';
+              el.className = 'port' + (up ? ' up' : '');
+              el.querySelector('span').textContent = up ? st : 'Unplugged';
+            });
+          }
+
+          if (d.leds) {
+            const [mOff, pon, los, inet, w5g, w2g, tel, wps] = String(d.leds).split(',').map(Number);
+            const setL = (id, on, alarm) => {
+              const el = $(id);
+              if (!el) return;
+              const lit = !mOff && on === 1;
+              el.className = 'port' + (lit ? ' up' : '');
+              el.style.borderColor = (lit && alarm) ? 'rgba(239,68,68,.5)' : '';
+              el.style.background = (lit && alarm) ? 'rgba(239,68,68,.12)' : '';
+              el.querySelector('span').textContent = lit ? 'On' : 'Off';
+            };
+            setL('l-pwr', 1, false);
+            setL('l-pon', pon, false);
+            setL('l-los', los, true);
+            setL('l-inet', inet, false);
+            setL('l-5g', w5g, false);
+            setL('l-2g', w2g, false);
+            setL('l-tel', tel, false);
+            setL('l-wps', wps, false);
+          }
+
+          setTxt('arp', (d.arp || '').trim() || 'No ARP entries');
+        }
+
+        setTxt('st', 'LIVE');
+        if ($('st')) $('st').className = 'badge';
+      } catch (e) {
+        setTxt('st', e.message);
+        if ($('st')) $('st').className = 'badge err';
+      } finally {
+        polling = false;
+      }
+    }
+
+
+
+    async function loop() {
+      if (curTab !== 'overview') return;
+      await pollOnce();
+      if (curTab === 'overview') {
+        pollTimer = setTimeout(loop, 2000);
+      }
+    }
+
+    const initTab = location.hash.replace(/^#/, '').toLowerCase() || 'overview';
+    openTab(initTab);
+
+    window.addEventListener('hashchange', () => {
+      const h = location.hash.replace(/^#/, '').toLowerCase() || 'overview';
+      if (h !== curTab) openTab(h);
+    });
+
+
+    // loop();
+
+
+  </script>
+
+
+</body>
+
+</html>

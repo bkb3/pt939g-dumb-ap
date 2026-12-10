@@ -1,0 +1,6 @@
+.DS_Store
+._*
+overlay.tar.gz
+overlay/usr/osgi/mybin/ssh/sshd
+overlay/usr/osgi/mybin/ssh/ssh_host_*
+overlay/usr/osgi/mybin/ssh/authorized_keys

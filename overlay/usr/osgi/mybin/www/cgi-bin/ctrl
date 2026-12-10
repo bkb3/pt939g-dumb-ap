@@ -1,0 +1,387 @@
+#!/usr/osgi/mybin/bb/ash
+export PATH=/usr/osgi/mybin:/usr/osgi/mybin/bb:/userfs/bin:/usr/sbin:/bin:/usr/bin:/sbin
+
+TC=/userfs/bin/tcapi
+
+CMD=$(printf '%s' "$QUERY_STRING" | sed -n 's/.*cmd=\([^&]*\).*/\1/p' | sed 's/[^a-z0-9]//g')
+RAW_VAL=$(printf '%s' "$QUERY_STRING" | sed -n 's/.*val=\([^&]*\).*/\1/p')
+VAL=$(printf '%s' "$RAW_VAL" | sed 's/%7C/|/g; s/%3A/:/g; s/%2D/-/g; s/%2B/+/g; s/%2C/,/g; s/%2F/\//g; s/%20/ /g; s/%40/@/g; s/%21/!/g; s/%23/#/g; s/%24/$/g; s/%25/%/g; s/%26/\&/g; s/%2A/*/g; s/%3D/=/g; s/%3F/?/g; s/%5F/_/g; s/[^-a-zA-Z0-9.:,_/@!#$%&*+=?| ]//g')
+
+if [ "$CMD" = "backup" ]; then
+  echo "Content-Type: application/gzip"
+  echo "Content-Disposition: attachment; filename=\"pt939g-custom-backup.tar.gz\""
+  echo "Cache-Control: no-cache"
+  echo ""
+  tar -czf - -C / usr/osgi/mybin usr/osgi/remote_ctl/remote_ctrl_client 2>/dev/null
+  exit 0
+fi
+
+echo "Content-type: application/json"
+echo "Cache-Control: no-cache"
+echo ""
+
+esc_str() {
+  printf '%s' "$1" | awk '{gsub(/\r/, ""); gsub(/\\/, "\\\\"); gsub(/"/, "\\\""); printf "%s", $0}'
+}
+
+esc_lines() {
+  awk '
+    {
+      gsub(/\r/, "", $0)
+      gsub(/\t/, "  ", $0)
+      gsub(/\\/, "\\\\", $0)
+      gsub(/"/, "\\\"", $0)
+      if (NR > 1) printf "\\n"
+      printf "%s", $0
+    }
+  '
+}
+
+is_uint() {
+  printf '%s' "$1" | grep -Eq '^[0-9]+$'
+}
+
+is_ipv4() {
+  printf '%s' "$1" | awk -F'.' '
+    NF != 4 { exit 1 }
+    {
+      for (i = 1; i <= 4; i++) {
+        if ($i !~ /^[0-9]+$/ || $i < 0 || $i > 255) exit 1
+      }
+    }
+  '
+}
+
+is_host() {
+  printf '%s' "$1" | grep -Eq '^[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$'
+}
+
+ok_msg() {
+  echo '{"ok":true,"msg":"'"$(esc_str "$1")"'"}'
+}
+
+err_msg() {
+  echo '{"ok":false,"msg":"'"$(esc_str "$1")"'"}'
+}
+
+case "$CMD" in
+  ch)
+    case "$VAL" in
+      0|36|40|44|48|52|56|60|64|100|104|108|112|116|120|124|128|132|136|140|149|153|157|161|165)
+        $TC set WLan11ac_Common Channel "$VAL"
+        $TC commit WLan11ac_Common
+        ok_msg "Channel set to $VAL (RAM)"
+        ;;
+      *) err_msg "Invalid 5GHz channel" ;;
+    esac
+    ;;
+  pwr)
+    if is_uint "$VAL" && [ "$VAL" -ge 10 ] && [ "$VAL" -le 100 ]; then
+      $TC set WLan11ac_Common TxPower "$VAL"
+      $TC commit WLan11ac_Common
+      ok_msg "TxPower set to ${VAL}% (RAM)"
+    else
+      err_msg "TxPower must be between 10 and 100"
+    fi
+    ;;
+  scan)
+    iwpriv rai0 set SiteSurvey=1 2>/dev/null
+    sleep 2
+    OUT=$(iwpriv rai0 get_site_survey 2>/dev/null | esc_lines)
+    [ -z "$OUT" ] && OUT="No neighbor APs returned"
+    echo '{"ok":true,"scan":"'"$OUT"'"}'
+    ;;
+  admpass)
+    if [ "${#VAL}" -ge 4 ] && [ "${#VAL}" -le 32 ]; then
+      $TC set Account_Entry0 web_passwd "$VAL"
+      $TC commit Account_Entry0
+      ok_msg "Boa password updated (RAM)"
+    else
+      err_msg "Password must be 4-32 chars"
+    fi
+    ;;
+  log)
+    LOG=$(dmesg 2>/dev/null | tail -n 30 | esc_lines)
+    [ -z "$LOG" ] && LOG="No dmesg entries available"
+    echo '{"ok":true,"log":"'"$LOG"'"}'
+    ;;
+  ping)
+    [ -z "$VAL" ] && VAL="1.1.1.1"
+    if is_ipv4 "$VAL" || is_host "$VAL"; then
+      OUT=$(/usr/osgi/mybin/bb/ping -c 3 "$VAL" 2>&1 | esc_lines)
+      [ -z "$OUT" ] && OUT="No output from ping"
+      echo '{"ok":true,"out":"'"$OUT"'"}'
+    else
+      err_msg "Invalid IP or hostname"
+    fi
+    ;;
+  led)
+    echo 1 > /proc/tc3162/led_switch_button
+    CUR=$(cat /tmp/led_off 2>/dev/null)
+    if [ "$CUR" = "1" ]; then
+      echo 0 > /tmp/led_off
+      ok_msg "LEDs turned ON"
+    else
+      echo 1 > /tmp/led_off
+      ok_msg "LEDs turned OFF"
+    fi
+    ;;
+  time)
+    if printf '%s' "$VAL" | grep -Eq '^[0-9]{12}\.[0-9]{2}$'; then
+      /usr/osgi/mybin/bb/date -s "$VAL" >/dev/null 2>&1
+      SYS_TZ=$(cat /etc/TZ 2>/dev/null | sed 's/[^A-Za-z0-9:+-]//g')
+      [ -z "$SYS_TZ" ] && SYS_TZ="UTC0"
+      NOW=$(TZ="$SYS_TZ" /usr/osgi/mybin/bb/date '+%Y-%m-%d %H:%M:%S')
+      ok_msg "Clock synced: $NOW"
+    else
+      err_msg "Invalid timestamp format"
+    fi
+    ;;
+  tz)
+    if printf '%s' "$VAL" | grep -Eq '^[A-Za-z0-9:+-]{2,24}$'; then
+      echo "$VAL" > /etc/TZ
+      echo "$VAL" > /usr/osgi/mybin/tz.conf
+      NOW=$(TZ="$VAL" /usr/osgi/mybin/bb/date '+%Y-%m-%d %H:%M:%S')
+      ok_msg "Timezone set to $VAL ($NOW)"
+    else
+      err_msg "Invalid POSIX timezone string"
+    fi
+    ;;
+  bw)
+    if [ "$VAL" = "1" ]; then
+      $TC set WLan11ac_Common HT_BW 1
+      $TC set WLan11ac_Common VHT_BW 1
+      $TC commit WLan11ac_Common
+      ok_msg "Channel width set to 80MHz (VHT80)"
+    elif [ "$VAL" = "0" ]; then
+      $TC set WLan11ac_Common HT_BW 1
+      $TC set WLan11ac_Common VHT_BW 0
+      $TC commit WLan11ac_Common
+      ok_msg "Channel width set to 40MHz"
+    else
+      err_msg "Invalid 5GHz width"
+    fi
+    ;;
+  stat5)
+    OUT=$(iwpriv rai0 stat 2>/dev/null | awk '
+      /Average RSSI|Tx retry count|Tx fail to Rcv|Rx with CRC|False CCA|Last TX Rate|Last RX Rate/ {
+        gsub(/\r/, "")
+        if (n++) printf "\\n"
+        printf "%s", $0
+      }
+      /Current temperature/ {
+        t = $0; gsub(/[^0-9-]/, "", t)
+        if (n++) printf "\\n"
+        printf "MT7612E Temp = %s C", t
+      }
+    ')
+    [ -z "$OUT" ] && OUT="No radio stats returned"
+    echo '{"ok":true,"out":"'"$OUT"'"}'
+    ;;
+  ap5g|ap2g)
+    if [ "$CMD" = "ap5g" ]; then
+      PFX="WLan11ac"; IFPFX="rai"
+    else
+      PFX="WLan"; IFPFX="ra"
+    fi
+    IDX=$(printf '%s' "$VAL" | awk -F'|' '{print $1}')
+    SS=$(printf '%s' "$VAL" | awk -F'|' '{print $2}')
+    PW=$(printf '%s' "$VAL" | awk -F'|' '{print $3}')
+    EN=$(printf '%s' "$VAL" | awk -F'|' '{print $4}')
+    HD=$(printf '%s' "$VAL" | awk -F'|' '{print $5}')
+    AU=$(printf '%s' "$VAL" | awk -F'|' '{print $6}')
+    ISO=$(printf '%s' "$VAL" | awk -F'|' '{print $7}')
+    WMM=$(printf '%s' "$VAL" | awk -F'|' '{print $8}')
+    MAXS=$(printf '%s' "$VAL" | awk -F'|' '{print $9}')
+    [ -z "$AU" ] && AU="WPA2PSK"
+    [ "$EN" = "1" ] || EN="0"
+    [ "$HD" = "1" ] || HD="0"
+    [ "$ISO" = "1" ] || ISO="0"
+    [ "$WMM" = "0" ] || WMM="1"
+    if ! is_uint "$MAXS" || [ "$MAXS" -gt 49 ]; then
+      MAXS="0"
+    fi
+    case "$IDX" in
+      0|1|2|3)
+        if [ "$CMD" = "ap5g" ] && [ "$IDX" = "0" ] && [ "$EN" = "0" ]; then
+          err_msg "Primary 5GHz AP cannot be disabled (lockout guard)"
+        elif [ -z "$SS" ] || [ "${#SS}" -gt 32 ]; then
+          err_msg "SSID must be 1-32 chars"
+        elif [ "$AU" != "OPEN" ] && [ "$AU" != "WPA2PSK" ] && [ "$AU" != "WPAPSKWPA2PSK" ]; then
+          err_msg "Invalid AuthMode"
+        elif [ "$AU" != "OPEN" ] && { [ "${#PW}" -lt 8 ] || [ "${#PW}" -gt 63 ]; }; then
+          err_msg "Password must be 8-63 chars (or select Open)"
+        else
+          $TC set "${PFX}_Entry${IDX}" SSID "$SS"
+          $TC set "${PFX}_Entry${IDX}" AuthMode "$AU"
+          if [ "$AU" = "OPEN" ]; then
+            $TC set "${PFX}_Entry${IDX}" EncrypType "NONE"
+          else
+            $TC set "${PFX}_Entry${IDX}" EncrypType "AES"
+            $TC set "${PFX}_Entry${IDX}" WPAPSK "$PW"
+          fi
+          $TC set "${PFX}_Entry${IDX}" EnableSSID "$EN"
+          $TC set "${PFX}_Entry${IDX}" HideSSID "$HD"
+          $TC set "${PFX}_Entry${IDX}" NoForwarding "$ISO"
+          $TC set "${PFX}_Entry${IDX}" WMM "$WMM"
+          $TC set "${PFX}_Entry${IDX}" MaxStaNum "$MAXS"
+          $TC set "${PFX}_Entry${IDX}" WPSConfMode "0"
+          $TC commit "${PFX}_Entry${IDX}"
+          if [ "$EN" = "1" ]; then
+            ifconfig "${IFPFX}${IDX}" up 2>/dev/null
+            brctl addif br0 "${IFPFX}${IDX}" 2>/dev/null
+            ok_msg "AP #$((IDX+1)) ($SS) enabled & bridged"
+          else
+            brctl delif br0 "${IFPFX}${IDX}" 2>/dev/null
+            ifconfig "${IFPFX}${IDX}" down 2>/dev/null
+            ok_msg "AP #$((IDX+1)) ($SS) disabled & detached"
+          fi
+          rm -f /tmp/aps.cache /tmp/wifi_sum.cache
+        fi
+        ;;
+      *) err_msg "Invalid AP index" ;;
+    esac
+    ;;
+  apon)
+    if [ "$VAL" = "1" ]; then
+      $TC set WLan11ac_Common APOn 1
+      $TC commit WLan11ac_Common
+      ok_msg "5GHz Radio turned ON"
+    else
+      err_msg "5GHz radio disable blocked (Wi-Fi lockout guard)"
+    fi
+    ;;
+  ch2)
+    case "$VAL" in
+      0|1|2|3|4|5|6|7|8|9|10|11|12|13)
+        $TC set WLan_Common Channel "$VAL"
+        $TC commit WLan_Common
+        ok_msg "2.4GHz Channel set to $VAL (RAM)"
+        ;;
+      *) err_msg "Invalid 2.4GHz channel" ;;
+    esac
+    ;;
+  pwr2)
+    if is_uint "$VAL" && [ "$VAL" -ge 10 ] && [ "$VAL" -le 100 ]; then
+      $TC set WLan_Common TxPower "$VAL"
+      $TC commit WLan_Common
+      ok_msg "2.4GHz TxPower set to ${VAL}% (RAM)"
+    else
+      err_msg "TxPower must be 10-100"
+    fi
+    ;;
+  bw2)
+    if [ "$VAL" = "0" ] || [ "$VAL" = "1" ]; then
+      $TC set WLan_Common HT_BW "$VAL"
+      $TC commit WLan_Common
+      ok_msg "2.4GHz Width updated (RAM)"
+    else
+      err_msg "Invalid 2.4GHz width"
+    fi
+    ;;
+  apon2)
+    if [ "$VAL" = "1" ]; then
+      $TC set WLan_Common APOn 1
+      $TC set WLan_Entry0 EnableSSID 1
+      $TC commit WLan
+      rm -f /tmp/aps.cache
+      ok_msg "2.4GHz Radio turned ON"
+    else
+      $TC set WLan_Common APOn 0
+      $TC set WLan_Entry0 EnableSSID 0
+      $TC commit WLan
+      brctl delif br0 ra0 2>/dev/null
+      ifconfig ra0 down 2>/dev/null
+      rm -f /tmp/aps.cache
+      ok_msg "2.4GHz Radio turned OFF"
+    fi
+    ;;
+  ssid2)
+    if [ -n "$VAL" ] && [ "${#VAL}" -le 32 ]; then
+      $TC set WLan_Entry0 SSID "$VAL"
+      $TC commit WLan_Entry0
+      rm -f /tmp/aps.cache
+      ok_msg "2.4GHz SSID updated (RAM)"
+    else
+      err_msg "SSID must be 1-32 characters"
+    fi
+    ;;
+  psk2)
+    if [ "${#VAL}" -ge 8 ] && [ "${#VAL}" -le 63 ]; then
+      $TC set WLan_Entry0 WPAPSK "$VAL"
+      $TC commit WLan_Entry0
+      rm -f /tmp/aps.cache
+      ok_msg "2.4GHz Password updated (RAM)"
+    else
+      err_msg "Password must be 8-63 characters"
+    fi
+    ;;
+  scan2)
+    iwpriv ra0 set SiteSurvey=1 2>/dev/null
+    sleep 2
+    OUT=$(iwpriv ra0 get_site_survey 2>/dev/null | esc_lines)
+    [ -z "$OUT" ] && OUT="No 2.4GHz APs returned (radio may be off)"
+    echo '{"ok":true,"scan":"'"$OUT"'"}'
+    ;;
+  ssid)
+    if [ -n "$VAL" ] && [ "${#VAL}" -le 32 ]; then
+      $TC set WLan11ac_Entry0 SSID "$VAL"
+      $TC commit WLan11ac_Entry0
+      rm -f /tmp/aps.cache
+      ok_msg "SSID updated (RAM)"
+    else
+      err_msg "SSID must be 1-32 characters"
+    fi
+    ;;
+  psk)
+    if [ "${#VAL}" -ge 8 ] && [ "${#VAL}" -le 63 ]; then
+      $TC set WLan11ac_Entry0 WPAPSK "$VAL"
+      $TC commit WLan11ac_Entry0
+      rm -f /tmp/aps.cache
+      ok_msg "Password updated (RAM)"
+    else
+      err_msg "Password must be 8-63 characters"
+    fi
+    ;;
+  lanip)
+    if is_ipv4 "$VAL"; then
+      $TC set Lan_Entry0 IP "$VAL"
+      $TC commit Lan
+      ok_msg "LAN IP changed to $VAL — redirecting..."
+    else
+      err_msg "Invalid IPv4 address"
+    fi
+    ;;
+  dhcp)
+    if [ "$VAL" = "1" ]; then
+      $TC set Dhcpd_Common type 1
+      $TC commit Dhcpd
+      ok_msg "DHCP Server turned ON (RAM)"
+    else
+      $TC set Dhcpd_Common type 0
+      $TC commit Dhcpd
+      ok_msg "DHCP Server turned OFF (RAM)"
+    fi
+    ;;
+  boa)
+    if [ "$VAL" = "1" ]; then
+      pidof boa >/dev/null 2>&1 || (/userfs/bin/boa -c /boaroot >/dev/null 2>&1 &)
+      ok_msg "Stock Boa UI (port 8080) started"
+    else
+      killall boa 2>/dev/null
+      ok_msg "Stock Boa UI (port 8080) stopped"
+    fi
+    ;;
+  save)
+    $TC save
+    ok_msg "Saved permanently to flash!"
+    ;;
+  reboot)
+    ok_msg "Rebooting router..."
+    (sleep 1 && /sbin/reboot) &
+    ;;
+  *)
+    err_msg "Unknown command"
+    ;;
+esac
+

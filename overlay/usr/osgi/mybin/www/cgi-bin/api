@@ -1,0 +1,339 @@
+#!/usr/osgi/mybin/bb/ash
+export PATH=/usr/osgi/mybin:/usr/osgi/mybin/bb:/userfs/bin:/usr/sbin:/bin:/usr/bin:/sbin
+
+echo "Content-type: application/json"
+echo "Cache-Control: no-cache"
+echo ""
+
+TC=/userfs/bin/tcapi
+TAB=$(printf '%s' "$QUERY_STRING" | sed -n 's/.*tab=\([^&]*\).*/\1/p' | sed 's/[^a-z0-9]//g')
+[ -z "$TAB" ] && TAB="overview"
+
+clean() {
+  awk '{gsub(/\r/, ""); printf "%s", $0}'
+}
+
+esc() {
+  printf '%s' "$1" | awk '
+    {
+      gsub(/\r/, "")
+      gsub(/\\/, "\\\\")
+      gsub(/"/, "\\\"")
+      if (NR > 1) printf " "
+      printf "%s", $0
+    }
+  '
+}
+
+num() {
+  printf '%s\n' "${1:-0}" | awk 'NR==1 {gsub(/[^0-9-]/, "", $1); print ($1 == "" ? 0 : $1)}'
+}
+
+tcget() {
+  $TC get "$1" "$2" 2>/dev/null | clean
+}
+
+get_aps_json() {
+  prefix="$1"
+  out="["
+  for idx in 0 1 2 3; do
+    en=$(num "$($TC get ${prefix}_Entry${idx} EnableSSID 2>/dev/null)")
+    hd=$(num "$($TC get ${prefix}_Entry${idx} HideSSID 2>/dev/null)")
+    iso=$(num "$($TC get ${prefix}_Entry${idx} NoForwarding 2>/dev/null)")
+    wmm=$(num "$($TC get ${prefix}_Entry${idx} WMM 2>/dev/null)")
+    maxs=$(num "$($TC get ${prefix}_Entry${idx} MaxStaNum 2>/dev/null)")
+    au=$(tcget "${prefix}_Entry${idx}" AuthMode)
+    [ -z "$au" ] && au="WPA2PSK"
+    ss=$(tcget "${prefix}_Entry${idx}" SSID)
+    pw=$(tcget "${prefix}_Entry${idx}" WPAPSK)
+    [ "$idx" -gt 0 ] && out="${out},"
+    out="${out}{\"i\":${idx},\"en\":${en},\"hd\":${hd},\"iso\":${iso},\"wmm\":${wmm},\"maxsta\":${maxs},\"auth\":\"$(esc "$au")\",\"ssid\":\"$(esc "$ss")\",\"psk\":\"$(esc "$pw")\"}"
+  done
+  out="${out}]"
+  printf '%s' "$out"
+}
+
+case "$TAB" in
+  wireless)
+    WIFI_CH=$($TC get Info_WLan11ac CurrentChannel 2>/dev/null | sed 's/[^0-9]//g')
+    [ -z "$WIFI_CH" ] && WIFI_CH=$($TC get WLan11ac_Common Channel 2>/dev/null | sed 's/[^0-9]//g')
+    [ -z "$WIFI_CH" ] && WIFI_CH="48"
+    WIFI_PWR=$(num "$($TC get WLan11ac_Common TxPower 2>/dev/null)")
+    [ "$WIFI_PWR" -eq 0 ] && WIFI_PWR=100
+    WIFI_BW=$(num "$($TC get WLan11ac_Common VHT_BW 2>/dev/null)")
+    W5G_HW=$(num "$(awk '{print $2; exit}' /proc/tc3162/wifi_enable 2>/dev/null)")
+    W5G_EN=$(num "$($TC get WLan11ac_Entry0 EnableSSID 2>/dev/null)")
+    [ "$W5G_HW" = "1" ] && [ "$W5G_EN" = "1" ] && WIFI_ON=1 || WIFI_ON=0
+    APS_5G=$(get_aps_json "WLan11ac")
+    cat <<EOF
+{
+  "wifi_ch": "$(esc "$WIFI_CH")",
+  "wifi_pwr": ${WIFI_PWR},
+  "wifi_on": ${WIFI_ON},
+  "wifi_bw": ${WIFI_BW},
+  "aps_5g": ${APS_5G}
+}
+EOF
+    exit 0
+    ;;
+  wireless2g)
+    W2G_CH=$($TC get Info_WLan CurrentChannel 2>/dev/null | sed 's/[^0-9]//g')
+    [ -z "$W2G_CH" ] && W2G_CH=$($TC get WLan_Common Channel 2>/dev/null | sed 's/[^0-9]//g')
+    [ -z "$W2G_CH" ] && W2G_CH="0"
+    W2G_PWR=$(num "$($TC get WLan_Common TxPower 2>/dev/null)")
+    [ "$W2G_PWR" -eq 0 ] && W2G_PWR=100
+    W2G_BW=$(num "$($TC get WLan_Common HT_BW 2>/dev/null)")
+    W2G_HW=$(num "$(awk '{print $1; exit}' /proc/tc3162/wifi_enable 2>/dev/null)")
+    W2G_EN=$(num "$($TC get WLan_Entry0 EnableSSID 2>/dev/null)")
+    [ "$W2G_HW" = "1" ] && [ "$W2G_EN" = "1" ] && W2G_ON=1 || W2G_ON=0
+    APS_2G=$(get_aps_json "WLan")
+    cat <<EOF
+{
+  "w2g_ch": "$(esc "$W2G_CH")",
+  "w2g_pwr": ${W2G_PWR},
+  "w2g_on": ${W2G_ON},
+  "w2g_bw": ${W2G_BW},
+  "aps_2g": ${APS_2G}
+}
+EOF
+    exit 0
+    ;;
+  system)
+    SYS_TZ=$(cat /etc/TZ 2>/dev/null | sed 's/[^A-Za-z0-9:+-]//g')
+    [ -z "$SYS_TZ" ] && SYS_TZ="UTC0"
+    SYS_TIME=$(TZ="$SYS_TZ" /usr/osgi/mybin/bb/date '+%Y-%m-%d %H:%M:%S' 2>/dev/null)
+    LAN_IP=$(tcget Lan_Entry0 IP)
+    LAN_MASK=$(tcget Lan_Entry0 netmask)
+    DHCP_ON=$(num "$($TC get Dhcpd_Common type 2>/dev/null)")
+    BOA_ON=$(pidof boa >/dev/null 2>&1 && echo 1 || echo 0)
+    ADM_USER=$(tcget Account_Entry0 username)
+    ADM_PASS=$(tcget Account_Entry0 web_passwd)
+
+    cat <<EOF
+{
+  "sys_time": "$(esc "$SYS_TIME")",
+  "sys_tz": "$(esc "$SYS_TZ")",
+  "lan_ip": "$(esc "$LAN_IP")",
+  "lan_mask": "$(esc "$LAN_MASK")",
+  "dhcp_on": ${DHCP_ON},
+  "boa_on": ${BOA_ON},
+  "adm_user": "$(esc "$ADM_USER")",
+  "adm_pass": "$(esc "$ADM_PASS")"
+
+}
+EOF
+    exit 0
+    ;;
+esac
+
+TEMP_RAW=$($TC get Info_PonPhy Temperature 2>/dev/null | sed 's/[^0-9-]//g')
+TEMP_C=$(awk -v t="${TEMP_RAW:-0}" 'BEGIN {printf "%.1f", t/256}')
+
+VOLT_RAW=$($TC get Info_PonPhy SupplyVoltage 2>/dev/null | sed 's/[^0-9-]//g')
+VOLT_V=$(awk -v v="${VOLT_RAW:-0}" 'BEGIN {printf "%.2f", v/10000}')
+
+WIFI_CACHE=/tmp/wifi_sum.cache
+if [ ! -s "$WIFI_CACHE" ]; then
+  C5=$($TC get Info_WLan11ac CurrentChannel 2>/dev/null | sed 's/[^0-9]//g')
+  [ -z "$C5" ] && C5=$($TC get WLan11ac_Common Channel 2>/dev/null | sed 's/[^0-9]//g')
+  C2=$($TC get Info_WLan CurrentChannel 2>/dev/null | sed 's/[^0-9]//g')
+  [ -z "$C2" ] && C2=$($TC get WLan_Common Channel 2>/dev/null | sed 's/[^0-9]//g')
+  printf '%s %s\n' "${C5:-?}" "${C2:-?}" > "$WIFI_CACHE"
+fi
+read -r C5 C2 < "$WIFI_CACHE"
+
+WIFI_SUM=$(brctl show 2>/dev/null | awk -v c5="$C5" -v c2="$C2" '
+  {
+    for (i = 1; i <= NF; i++) {
+      if ($i ~ /^rai[0-3]$/) f5 = (f5 ? f5 "," : "") $i
+      if ($i ~ /^ra[0-3]$/)  f2 = (f2 ? f2 "," : "") $i
+    }
+  }
+  END {
+    if (f5) out = "5G Ch " c5 " (" f5 ")"
+    if (f2) out = (out ? out " | " : "") "2.4G Ch " c2 " (" f2 ")"
+    print (out ? out : "Off")
+  }
+')
+
+
+eval "$(awk '
+  /^MemTotal:/ {t=int($2/1024)}
+  /^MemFree:/  {f=int($2/1024)}
+  /^Buffers:/  {b=int($2/1024)}
+  /^Cached:/   {c=int($2/1024)}
+  END {
+    u = t - f - b - c
+    if (u < 0) u = t - f
+    printf "MEM_TOTAL=%d MEM_USED=%d\n", t, u
+  }
+' /proc/meminfo)"
+
+DISK_LINE=$(df -m /usr/osgi 2>/dev/null | awk 'NR==2 {gsub("%", "", $5); print $2, $3, $5}')
+DISK_TOTAL=$(num "$(printf '%s\n' "$DISK_LINE" | awk '{print $1}')")
+DISK_USED=$(num "$(printf '%s\n' "$DISK_LINE" | awk '{print $2}')")
+DISK_PCT=$(num "$(printf '%s\n' "$DISK_LINE" | awk '{print $3}')")
+[ "$DISK_TOTAL" -eq 0 ] && DISK_TOTAL=116
+
+read -r _ u1 n1 s1 i1 w1 q1 sq1 _ < /proc/stat
+usleep 200000 2>/dev/null || sleep 1
+read -r _ u2 n2 s2 i2 w2 q2 sq2 _ < /proc/stat
+IDLE1=$((i1 + w1))
+IDLE2=$((i2 + w2))
+TOT1=$((u1 + n1 + s1 + IDLE1 + q1 + sq1))
+TOT2=$((u2 + n2 + s2 + IDLE2 + q2 + sq2))
+DIFF_TOT=$((TOT2 - TOT1))
+DIFF_IDLE=$((IDLE2 - IDLE1))
+CPU_PCT=0
+[ "$DIFF_TOT" -gt 0 ] && CPU_PCT=$(((DIFF_TOT - DIFF_IDLE) * 100 / DIFF_TOT))
+CPU_PCT=$(num "$CPU_PCT")
+
+UP=$(uptime 2>/dev/null | sed 's/.*up \([^,]*\), .*/\1/')
+[ -z "$UP" ] && UP="0m"
+LOAD=$(awk '{print $1" "$2" "$3}' /proc/loadavg 2>/dev/null)
+[ -z "$LOAD" ] && LOAD="0.00 0.00 0.00"
+
+CONNS=$(cat /proc/net/ip_conntrack /proc/net/nf_conntrack 2>/dev/null | wc -l)
+CONNS=$(num "$CONNS")
+[ "$CONNS" -eq 0 ] && CONNS=$(num "$(netstat -an 2>/dev/null | grep -c 'ESTABLISHED')")
+
+USB_IF=$(ifconfig -a 2>/dev/null | awk '/^(usb|eth1|rndis)/ {print $1; exit}')
+[ -n "$USB_IF" ] && USB_STAT="Connected ($USB_IF)" || USB_STAT="Active (Power/Bus)"
+
+RX_5G=0; TX_5G=0; RX_LAN=0; TX_LAN=0
+eval "$(awk '
+  index($0, ":") {
+    iface = $1
+    sub(/:.*/, "", iface)
+    rest = $0
+    sub(/^[^:]*:[[:space:]]*/, "", rest)
+    n = split(rest, f, /[[:space:]]+/)
+    if (iface == "rai0" && n >= 9) printf "RX_5G=%s TX_5G=%s\n", f[1], f[9]
+    if (iface == "br0"  && n >= 9) printf "RX_LAN=%s TX_LAN=%s\n", f[1], f[9]
+  }
+' /proc/net/dev)"
+
+ARP_TBL=$(awk '
+  NR==1 { printf "%-16s  %-18s  %s", "IP Address", "MAC Address", "Interface" }
+  NR>1 && $3!="0x0" {
+    line = sprintf("%-16s  %-18s  %s", $1, $4, $6)
+    gsub(/\\/, "\\\\", line)
+    gsub(/"/, "\\\"", line)
+    printf "\\n%s", line
+  }
+' /proc/net/arp 2>/dev/null)
+[ -z "$ARP_TBL" ] && ARP_TBL="No ARP entries"
+
+NOW_S=$(date +%s)
+PI_CACHE=/tmp/pihole.cache
+PI_AGE=999
+if [ -s "$PI_CACHE" ]; then
+  PI_TS=$(awk 'NR==1 {print $1+0}' "$PI_CACHE")
+  PI_AGE=$((NOW_S - PI_TS))
+fi
+if [ "$PI_AGE" -ge 15 ]; then
+  PIHOLE_RAW=$(wget -T 1 -qO- "http://192.168.1.2/api/stats/summary" 2>/dev/null)
+  if [ -n "$PIHOLE_RAW" ]; then
+    PI_LINE=$(printf '%s' "$PIHOLE_RAW" | awk '
+      {
+        if (match($0, /"total":[[:space:]]*[0-9]+/)) { s=substr($0,RSTART,RLENGTH); gsub(/[^0-9]/,"",s); tot=s }
+        if (match($0, /"blocked":[[:space:]]*[0-9]+/)) { s=substr($0,RSTART,RLENGTH); gsub(/[^0-9]/,"",s); blk=s }
+        if (match($0, /"percent_blocked":[[:space:]]*[0-9.]+/)) { s=substr($0,RSTART,RLENGTH); gsub(/[^0-9.]/,"",s); pct=s }
+      }
+      END { printf "1 %d %d %.1f\n", tot+0, blk+0, pct+0 }
+    ')
+  else
+    PI_LINE="0 0 0 0.0"
+  fi
+  printf '%s\n%s\n' "$NOW_S" "$PI_LINE" > "$PI_CACHE"
+fi
+read -r PI_OK PI_TOT PI_BLK PI_PCT <<EOF
+$(awk 'NR==2 {print}' "$PI_CACHE" 2>/dev/null)
+EOF
+[ -z "$PI_OK" ] && { PI_OK=0; PI_TOT=0; PI_BLK=0; PI_PCT="0.0"; }
+
+PORTS=$(awk '
+  /^External switch:/ {ext=1; next}
+  /^Internal switch:/ {ext=0}
+  ext && /^Port[0-4] / {
+    p = substr($1, 5, 1)
+    sub(/^Port[0-4][[:space:]]*:[[:space:]]*/, "", $0)
+    sub(/[[:space:]]*FC:.*$/, "", $0)
+    sub(/ Duplex/, "", $0)
+    st[p] = $0
+  }
+  END {
+    printf "%s,%s,%s,%s\n", (st[4]==""?"Down":st[4]), (st[3]==""?"Down":st[3]), (st[2]==""?"Down":st[2]), (st[1]==""?"Down":st[1])
+  }
+' /proc/tc3162/gsw_link_st 2>/dev/null)
+[ -z "$PORTS" ] && PORTS="Down,Down,Down,Down"
+
+LED_MASTER=$(num "$(cat /tmp/led_off 2>/dev/null)")
+LED_PON=$(num "$(cat /proc/tc3162/led_xpon 2>/dev/null)")
+LED_INET=$(num "$(awk '{print $1; exit}' /proc/tc3162/led_internet 2>/dev/null)")
+LOS_ST=$(num "$(cat /proc/tc3162/los_status 2>/dev/null)")
+[ "$LOS_ST" -eq 0 ] && [ "$LED_PON" -eq 0 ] && LOS_ST=1
+
+read -r W2G_UP W5G_UP _ < /proc/tc3162/wifi_enable 2>/dev/null
+W2G_UP=$(num "$W2G_UP")
+W5G_UP=$(num "$W5G_UP")
+TEL_UP=$($TC get VoIPBasic_Entry0 Enable 2>/dev/null | grep -qi "Yes\|1" && echo 1 || echo 0)
+LED_WPS=$(awk '$1==49 {print $5+0; exit}' /proc/tc3162/led_def 2>/dev/null)
+[ -z "$LED_WPS" ] && LED_WPS=0
+
+
+SYS_CACHE=/tmp/sysinfo.cache
+if [ ! -s "$SYS_CACHE" ]; then
+  KERN="$(uname -r 2>/dev/null | clean) ($(uname -m 2>/dev/null | clean))"
+  MFG=$(tcget DeviceInfo_devParaStatic Manufacturer)
+  MOD=$(tcget DeviceInfo_devParaStatic ModelName)
+  HW=$(tcget DeviceInfo_devParaStatic CustomerHWVersion)
+  REG=$(tcget DeviceInfo_devParaStatic Region)
+  SW=$(tcget DeviceInfo_devParaStatic CustomerSWVersion)
+  IV=$(tcget DeviceInfo_devParaStatic InternalVersion)
+  SOC=$(awk -F': *' '/^system type/{print $2; exit}' /proc/cpuinfo 2>/dev/null | clean)
+  THR=$(awk '/^processor/{c++} END{print c+0}' /proc/cpuinfo 2>/dev/null)
+  MODEL="${MFG} ${MOD} (HW ${HW} • ${REG})"
+  CPU_INFO="${SOC} • 34Kc (${THR}T)"
+  FW="${SW} (${IV})"
+  printf '%s\n%s\n%s\n%s\n' "$MODEL" "$CPU_INFO" "$KERN" "$FW" > "$SYS_CACHE"
+fi
+MODEL=$(awk 'NR==1 {print}' "$SYS_CACHE")
+CPU_INFO=$(awk 'NR==2 {print}' "$SYS_CACHE")
+KERN=$(awk 'NR==3 {print}' "$SYS_CACHE")
+FW=$(awk 'NR==4 {print}' "$SYS_CACHE")
+
+
+
+cat <<EOF
+{
+  "model": "$(esc "$MODEL")",
+  "cpu_info": "$(esc "$CPU_INFO")",
+  "kern": "$(esc "$KERN")",
+  "fw": "$(esc "$FW")",
+  "temp": "$(esc "$TEMP_C")",
+  "volt": "$(esc "$VOLT_V")",
+  "cpu": ${CPU_PCT},
+  "mem_total": ${MEM_TOTAL},
+  "mem_used": ${MEM_USED},
+  "disk_total": ${DISK_TOTAL},
+  "disk_used": ${DISK_USED},
+  "disk_pct": ${DISK_PCT},
+  "uptime": "$(esc "$UP")",
+  "load": "$(esc "$LOAD")",
+  "conns": ${CONNS},
+  "usb": "$(esc "$USB_STAT")",
+  "ports": "$(esc "$PORTS")",
+  "wifi_sum": "$(esc "$WIFI_SUM")",
+  "rx_5g": ${RX_5G},
+  "tx_5g": ${TX_5G},
+  "rx_lan": ${RX_LAN},
+  "tx_lan": ${TX_LAN},
+  "arp": "${ARP_TBL}",
+  "pi_ok": ${PI_OK},
+  "pi_tot": ${PI_TOT},
+  "pi_blk": ${PI_BLK},
+  "pi_pct": "${PI_PCT}",
+  "leds": "${LED_MASTER},${LED_PON},${LOS_ST},${LED_INET},${W5G_UP},${W2G_UP},${TEL_UP},${LED_WPS}"
+}
+EOF
