@@ -48,25 +48,28 @@ sync_vaps() {
 }
 
 net_settle() {
-    i=0
-    while [ "$i" -lt 30 ]; do
+    # Wait up to 30s for br0 IP using POSIX for-loop (no $((...)) needed)
+    for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30; do
         if "$BB/ifconfig" br0 2>/dev/null | "$BB/grep" -q 'inet addr:'; then
             break
         fi
-        i=$((i + 1))
         "$BB/sleep" 1
     done
 
-    j=0
-    while [ "$j" -lt 5 ]; do
-        "$BB/route" del default 2>/dev/null || break
-        j=$((j + 1))
-    done
-    "$BB/route" add default gw "$GW" dev br0 2>/dev/null
-    echo "nameserver $DNS" > /etc/resolv.conf
+    # Wait for cfg_manager to finish its post-boot network reset
+    "$BB/sleep" 20
 
-    sync_vaps "WLan11ac" "rai"
-    sync_vaps "WLan" "ra"
+    for pass in 1 2; do
+        for j in 1 2 3 4 5; do
+            "$BB/route" del default 2>/dev/null || break
+        done
+        "$BB/route" add default gw "$GW" dev br0 2>/dev/null
+        echo "nameserver $DNS" > /etc/resolv.conf
+        sync_vaps "WLan11ac" "rai"
+        sync_vaps "WLan" "ra"
+        [ "$pass" = "1" ] && "$BB/sleep" 15
+    done
 }
+
 
 net_settle &
