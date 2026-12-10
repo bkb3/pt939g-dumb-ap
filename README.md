@@ -1,6 +1,6 @@
 # Youhua PT939G (EcoNet EN751221) — SSH & Lightweight Web UI
 
-Turns a CMCC-branded **YHTC PT939G** (`HW V1.0`, `Region=FJ`, `V1.0.03`, Linux `2.6.36` big-endian `mips`) into a manageable dumb AP without flashing firmware.No OpenWrt support—just shell access, with persistence on the writable UBIFS partition at `/usr/osgi`. Read the backstory at the [end](#story). Everything persists on the writable UBIFS partition at `/usr/osgi`.
+Turns a CMCC-branded **YHTC PT939G** (`HW V1.0`, `Region=FJ`, `V1.0.03`, Linux `2.6.36` big-endian `mips`) into a manageable dumb AP without flashing firmware. No OpenWrt support—just shell access, with persistence on the writable UBIFS partition at `/usr/osgi`. Read the backstory at the [end](#story).
 
 ## What This Adds
 
@@ -33,7 +33,7 @@ Turns a CMCC-branded **YHTC PT939G** (`HW V1.0`, `Region=FJ`, `V1.0.03`, Linux `
 ├── 5g.png
 ├── 2_4g.png
 ├── system.png
-├── fetch.png
+├── fetch.png # terminal fetch screenshot
 └── overlay/
     └── usr/osgi/
         ├── remote_ctl/
@@ -51,7 +51,7 @@ Turns a CMCC-branded **YHTC PT939G** (`HW V1.0`, `Region=FJ`, `V1.0.03`, Linux `
 - Confirm `/usr/osgi` is mounted `rw` (`mount`).
 - Big-endian `mips` static binaries (not `mipsel`):
   - [BusyBox 1.26.2 `busybox-mips`](https://busybox.net/downloads/binaries/1.26.2-defconfig-multiarch/busybox-mips) (matches the `2.6.36` kernel well; newer builds can break on missing syscalls).
-- Static OpenSSH `sshd` + `ssh-keygen` (optional `scp` / `sftp-server`), e.g. from [darkerego/mips-binaries](https://github.com/darkerego/mips-binaries/tree/master/openssh "darkerego/mips-binaries openssh folder"), plus generated host keys.
+- Static OpenSSH `sshd` + `ssh-keygen` (optional `scp` / `sftp-server`), e.g. from [darkerego/mips-binaries](https://github.com/darkerego/mips-binaries/tree/master/openssh "darkerego/mips-binaries openssh folder"), plus generated host keys (generate them on your PC, no on-router `ssh-keygen` needed)..
 
 
 ## Install
@@ -83,7 +83,7 @@ Verify required applets, then swap atomically and populate `/usr/osgi/mybin/bb`:
 
 ```sh
 for a in ash awk sed date ping httpd tar grep sleep ifconfig route pidof hexdump usleep; do
-  /usr/osgi/mybin/busybox.new "$a" --help >/dev/null 2>&1 && echo "OK: $a" || echo "MISSING: $a"
+  /usr/osgi/mybin/busybox.new --list | grep -qx "$a" && echo "OK: $a" || echo "MISSING: $a"
 done
 
 mv -f /usr/osgi/mybin/busybox.new /usr/osgi/mybin/busybox
@@ -99,7 +99,7 @@ Why `/usr/osgi/mybin/bb`: CGI scripts put it first in `PATH` to get `1.26.2` app
 
 ### 3. Place `sshd` and unpack `overlay.tar.gz`
 
-Copy your static `sshd` + generated `ssh_host_*_key` files into `/usr/osgi/mybin/ssh/`, back up the stock hook first, then unpack:
+Generate ssh_host_{rsa,ecdsa,ed25519}_key on your PC first (ssh-keygen -t ... -N "" -f ...), copy them with your static sshd into /usr/osgi/mybin/ssh/, back up the stock hook, then unpack:
 
 ```sh
 [ -f /usr/osgi/mybin/remote_ctrl_client.bak ] || cp /usr/osgi/remote_ctl/remote_ctrl_client /usr/osgi/mybin/remote_ctrl_client.bak
@@ -135,7 +135,7 @@ Open `http://<AP_IP>:8081`. After a cold reboot, wait ~2 minutes and check `rout
 - **`NoForwarding=1` is not guest VLAN isolation:** Blocks wireless client-to-client on that VAP only; wired LAN, gateway, and Pi-hole stay reachable while bridged in `br0`.
 - **Keep `CMCCAdmin`:** Do not rename `Account_Entry0 username`; stock Boa checks can break.
 - **2.4 GHz (`MT7592`) while `APOn=0`:** `tcapi commit WLan_Common` may skip regenerating `/etc/Wireless/RT2860AP/RT2860AP.dat` until the radio is enabled.
-- **BusyBox `awk` / `tr`:** Never put `\000` in an `awk` regex (truncates compilation and empties strings), and avoid `-` ranges in `tr`.
+- **BusyBox `awk` / `tr`:** Never put \000 in an awk regex (truncates compilation and empties strings). For stock /bin/tr, avoid - ranges (tr is not in this busybox-mips build, so bb/tr does not exist).
 - **Timezone:** Stock `/bin/date` prints UTC; use `/usr/osgi/mybin/bb/date` with `TZ=...`.
 - **No per-client Wi-Fi table:** `iwpriv rai0 get_mac_table` / `get_mac_table_ex` and `/proc/tc3162/sta_info` are stripped/stubbed; use `Radio Stats` (`iwpriv rai0 stat`).
 - **Armed vendor behavior:** `loop_detect` mutes a looped LAN port for `300s`, and holding Reset can still restore `192.168.1.1` + DHCP ON even when `/usr/osgi/mybin` survives.
@@ -153,7 +153,7 @@ I bought a **Youhua PT939G** for a simple job: sit on a shelf as a **5 GHz dumb 
 </p>
 
 
-Digging through the [Manuals+ PT939G guide](https://manuals.plus/ae/1005007374972911) turned up a vendor Telnet toggle:
+Digging through the [Manuals+ PT939G guide](https://manuals.plus/ae/1005007374972911) turned up a vendor Telnet toggle (on the stock 192.168.1.1 IP):
 
 ```text
 http://192.168.1.1/cgi-bin/abcdidfope94e0934jiewru8ew414.cgi
@@ -173,22 +173,20 @@ So I went with statically linked big-endian MIPS binaries—**OpenSSH 7.1p1** (`
 0000010 0002 0008 0000 0001 0040 10f0 0000 0034
 ```
 
-Those first bytes double as a target spec: `7f45 4c46` (ELF), `01 02` (32-bit big-endian), `0002` (non-PIE executable), `0008` (MIPS)—and `e_flags` `70001007` further down pins it as dynamically linked **MIPS32r2**. Convenient confirmation of what toolchain binaries belong here, and easy to evict since the kernel's `execve()` doesn't care if an ELF becomes a two-line script:
+Those first bytes double as a target spec: `7f45 4c46` (ELF), `01 02` (32-bit big-endian), `0002` (non-PIE executable), `0008` (MIPS)—and `e_flags` `70001007` further down pins it as **MIPS32r2** (CPIC). Convenient confirmation of what toolchain binaries belong here, and easy to evict since the kernel's `execve()` doesn't care if an ELF becomes a two-line script:
 
 ```sh
 #!/bin/sh
 /usr/osgi/mybin/ssh/start.sh &
 ```
 
-That gave me a clean boot path. `start.sh` seeds `/etc/shadow` if missing, swaps interactive logins from the stripped stock `/bin/sh` (symlinked to vendor `busybox`) into BusyBox `1.26.2`'s `ash` via `/etc/profile` (guarded with `MY_ASH_DONE=1`), sets `/etc/TZ` to `NPT-5:45`, and starts `sshd` on `:22` and `httpd` on `:8081`. 
+That gave me a clean boot path. `start.sh` seeds `/etc/shadow` if missing, swaps interactive logins from the stripped stock `/bin/sh` (symlinked to vendor `busybox`) into BusyBox `1.26.2`'s `ash` via `/etc/profile` (guarded with `MY_ASH_DONE=1`), writes /etc/TZ from tz.conf (defaulting to NPT-5:45), and starts `sshd` on `:22` and `httpd` on `:8081`. 
 
-A 2017 build of Linux `2.6.36` doesn't have newer kernel syscalls, so an older BusyBox avoids chasing compatibility issues.
+The piece that made reboots reliable is `net_settle &`. It waits up to 30 seconds for `br0` to get an IP, clears stale default routes, sets `192.168.1.1` as the default gateway (plus DNS), and syncs `rai1..3` and `ra1..3` against `tcapi` so only `EnableSSID=1` interfaces stay up and bridged.
 
-The piece that made reboots reliable is `net_settle &`. It waits up to 30 seconds for `br0` to get an IP, clears stale default routes, sets `192.168.1.1`, and syncs `rai1..3` and `ra1..3` against `tcapi` so only `EnableSSID=1` interfaces stay up and bridged.
+Diffing `tcapi` against the stock Boa UI showed why that mattered. The 5 GHz `MT7612E` supports 4 MBSSIDs (`BssidNum=4`), yet Boa clamps `WebSsidNum=1` and hides `rai1..3`. With 2.4 GHz off 2.4 GHz (`MT7592`, `APOn=0`), WLan_Common commits may skip regenerating `RT2860AP.dat` until the radio is enabled, and disabled VAPs don't stay cleanly out of `br0` on their own.
 
-Diffing `tcapi` against the stock Boa UI showed why that mattered. The 5 GHz `MT7612E` supports 4 MBSSIDs (`BssidNum=4`), yet Boa clamps `WebSsidNum=1` and hides `rai1..3`. Turning off 2.4 GHz (`MT7592`, `APOn=0`) also stops `WLan` commits from regenerating `RT2860AP.dat`, and disabled VAPs don't stay cleanly out of `br0` on their own.
-
-So Boa stayed on `:8080` as a fallback, and BusyBox `httpd` took `:8081` (`http://5g.lan:8081`). It exposes all 4 SSIDs per band, blocks me from disabling 5 GHz or `rai0`, and pulls stats from the [**OpenStick**](https://github.com/Basistiy/openstick-installer) in the USB 3.0 port running **Pi-hole v6** (`192.168.1.2`). Not bad for leftover OSGi flash!
+So Boa stayed on `:8080` as a fallback, and BusyBox `httpd` took `:8081` (`http://5g.lan:8081`). It exposes all 4 SSIDs per band, blocks me from disabling 5 GHz or `rai0`, and pulls stats from the [**OpenStick**](https://github.com/Basistiy/openstick-installer) in the USB port running **Pi-hole v6** (`192.168.1.2`). Not bad for leftover OSGi flash!
 
 
 <p align="center">
