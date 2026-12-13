@@ -319,6 +319,47 @@
       overflow-y: auto;
     }
 
+    .term-box {
+      background: #090b0f;
+      border-top: 1px solid var(--bdr);
+      padding: 10px 14px;
+      font: 12.5px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace;
+      color: #cbd5e1;
+    }
+
+    .term-log {
+      height: 260px;
+      overflow-y: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
+      margin-bottom: 10px;
+    }
+
+    .term-line {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      border-top: 1px solid rgba(148, 163, 184, .18);
+      padding-top: 8px;
+    }
+
+    .term-prompt {
+      color: #22c55e;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .term-input {
+      flex: 1;
+      min-width: 140px;
+      background: transparent !important;
+      border: none !important;
+      color: #f8fafc !important;
+      padding: 2px 4px !important;
+      font: inherit;
+      outline: none;
+    }
+
     .ap-item {
       padding: 12px 14px;
       border-bottom: 1px solid var(--bdr);
@@ -958,6 +999,26 @@
             not change SSH.</div>
         </div>
 
+        <div class="card">
+          <div class="hdr">
+            <span>Terminal</span>
+            <span style="display:flex;gap:6px">
+              <button class="sec" style="padding:2px 8px;font-size:.72rem" onclick="clearTerm()">Clear</button>
+              <button class="sec" style="padding:2px 8px;font-size:.72rem"
+                onclick="runTerm('cd /usr/osgi/mybin && pwd')">Reset CWD</button>
+            </span>
+          </div>
+          <div class="term-box">
+            <div class="term-log" id="term-log">Initializing shell session...
+            </div>
+            <div class="term-line">
+              <span class="term-prompt" id="term-prompt">$</span>
+              <input class="term-input" id="term-cmd" type="text" autocomplete="off" spellcheck="false"
+                placeholder="enter command..." onkeydown="handleTermKey(event)">
+              <button type="button" style="padding:4px 10px;font-size:.76rem" onclick="runTerm()">Exec</button>
+            </div>
+          </div>
+        </div>
 
         <div class="card">
           <div class="hdr">
@@ -1042,7 +1103,10 @@
       $('nav').classList.remove('open');
       history.replaceState(null, '', '#' + name);
       if (name === 'system') loadLog();
-
+      if (name === 'system') {
+        loadLog();
+        initTerm();
+      }
       clearTimeout(pollTimer);
       pollTimer = null;
       if (curTab === 'overview') {
@@ -1331,6 +1395,146 @@
       const pw = $('inp-adm').value || '';
       await act('admpass', pw);
     }
+
+    const termHist = [];
+    let termHistIdx = -1;
+
+    function handleTermKey(e) {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        runTerm();
+      } else if (e.key === 'ArrowUp') {
+        if (!termHist.length) return;
+        e.preventDefault();
+        termHistIdx = termHistIdx < 0 ? termHist.length - 1 : Math.max(0, termHistIdx - 1);
+        $('term-cmd').value = termHist[termHistIdx];
+      } else if (e.key === 'ArrowDown') {
+        if (!termHist.length || termHistIdx < 0) return;
+        e.preventDefault();
+        termHistIdx++;
+        if (termHistIdx >= termHist.length) {
+          termHistIdx = -1;
+          $('term-cmd').value = '';
+        } else {
+          $('term-cmd').value = termHist[termHistIdx];
+        }
+      }
+    }
+
+    function clearTerm() {
+      $('term-log').textContent = '';
+    }
+
+    const ANSI_FG = {
+      30: '#475569', 31: '#f87171', 32: '#4ade80', 33: '#facc15',
+      34: '#60a5fa', 35: '#c084fc', 36: '#22d3ee', 37: '#f1f5f9',
+      90: '#64748b', 91: '#fca5a5', 92: '#86efac', 93: '#fde047',
+      94: '#93c5fd', 95: '#d8b4fe', 96: '#67e8f9', 97: '#ffffff'
+    };
+
+    function appendAnsi(container, text) {
+      let bold = false, fg = '';
+      const flush = (chunk) => {
+        if (!chunk) return;
+        if (!bold && !fg) {
+          container.appendChild(document.createTextNode(chunk));
+          return;
+        }
+        const sp = document.createElement('span');
+        if (bold) sp.style.fontWeight = '700';
+        if (fg) sp.style.color = fg;
+        sp.textContent = chunk;
+        container.appendChild(sp);
+      };
+
+      // Matches SGR color/style codes (...m) and clear/home sequences ([H, [J, [2J)
+      const re = /(?:\u001b)?\[(?:([0-9;]*)m|([0-9]*)[HJ])/g;
+      let last = 0, m;
+      while ((m = re.exec(text)) !== null) {
+        flush(text.slice(last, m.index));
+        if (m[1] !== undefined) {
+          const codes = (m[1] || '0').split(';').map(Number);
+          for (const c of codes) {
+            if (c === 0) { bold = false; fg = ''; }
+            else if (c === 1) bold = true;
+            else if (c === 22) bold = false;
+            else if (c === 39) fg = '';
+            else if (ANSI_FG[c]) fg = ANSI_FG[c];
+          }
+        } else if (text[m.index + m[0].length - 1] === 'J') {
+          container.textContent = '';
+        }
+        last = re.lastIndex;
+      }
+      flush(text.slice(last));
+    }
+
+    let termReady = false;
+
+    async function initTerm() {
+      if (termReady) return;
+      const log = $('term-log');
+      if (log) log.textContent = 'Initializing shell session...\n';
+      try {
+        const r = await fetch('/cgi-bin/ctrl?cmd=term&val=' + encodeURIComponent('true'));
+        const raw = await r.text();
+        if (!raw.trim()) throw new Error('Empty response');
+        const d = JSON.parse(raw);
+        const sh = (d.sh || 'sh').trim();
+        const cwd = (d.cwd || '').trim();
+        if (cwd) setTxt('term-prompt', cwd + ' $');
+        if (log) {
+          log.textContent = `Connected to ${sh}${cwd ? ' (' + cwd + ')' : ''}.\nType a command and press Enter.\n`;
+        }
+        termReady = true;
+      } catch (e) {
+        if (log) {
+          log.textContent += `[warn] Init check failed (${e.message}), you can still run commands.\n`;
+        }
+      }
+    }
+
+    async function runTerm(overrideCmd) {
+      const inp = $('term-cmd');
+      const cmd = (typeof overrideCmd === 'string' ? overrideCmd : inp.value).trim();
+      if (!cmd) return;
+
+      if (cmd === 'clear') {
+        if (typeof overrideCmd !== 'string') {
+          termHist.push(cmd);
+          termHistIdx = -1;
+          inp.value = '';
+        }
+        clearTerm();
+        return;
+      }
+
+      if (typeof overrideCmd !== 'string') {
+        termHist.push(cmd);
+        termHistIdx = -1;
+        inp.value = '';
+      }
+      const prompt = ($('term-prompt')?.textContent || '$ ');
+      const log = $('term-log');
+      log.appendChild(document.createTextNode(`${prompt} ${cmd}\n`));
+
+      try {
+        const r = await fetch('/cgi-bin/ctrl?cmd=term&val=' + encodeURIComponent(cmd));
+        const raw = await r.text();
+        if (!raw.trim()) throw new Error('Empty response from /cgi-bin/ctrl');
+        const d = JSON.parse(raw);
+        if (d.cwd) setTxt('term-prompt', d.cwd + ' $');
+        const out = (d.out || '').replace(/\r/g, '');
+        if (out) {
+          appendAnsi(log, out);
+          if (!out.endsWith('\n')) log.appendChild(document.createTextNode('\n'));
+        }
+      } catch (e) {
+        log.appendChild(document.createTextNode(`[error] ${e.message}\n`));
+      }
+      log.scrollTop = log.scrollHeight;
+    }
+
 
     async function loadStat5() {
       showToast('Reading 5GHz stats...');

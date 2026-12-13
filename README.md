@@ -9,6 +9,7 @@ Turns a CMCC-branded **YHTC PT939G** (`HW V1.0`, `Region=FJ`, `V1.0.03`, Linux `
 - LED status and toggle right on the summary page.
 - Hardware/firmware summary (`Model`, `CPU`, `Kernel`, `Firmware`), switch link status, optional Pi-hole v6 stats, on-demand `iwpriv rai0 stat` (`stat5`), `dmesg` tail, `ping`, stock Boa toggle + password editor (`CMCCAdmin` kept read-only), and `.tar.gz` backup.
 - Single-dropdown per-AP editor (`SSID`, `AuthMode`, password, `Enabled`, `Hidden`, `Isolated`, `WMM`, `MaxStaNum`) that does not overwrite inputs during refreshes.
+- Terminal UI in browser to run basic shell commands.
 - Persistent OpenSSH and BusyBox `httpd` on port `8081` launched from `/usr/osgi/remote_ctl/remote_ctrl_client`.
 - Light/dark theme toggle (light default, saved in `localStorage`).
 - LuCI-inspired layout (top nav, status cards, Apply workflow).
@@ -177,7 +178,7 @@ So I went with statically linked big-endian MIPS binaries—**OpenSSH 7.1p1** (`
 0000010 0002 0008 0000 0001 0040 10f0 0000 0034
 ```
 
-Those first bytes double as a target spec: `7f45 4c46` (ELF), `01 02` (32-bit big-endian), `0002` (non-PIE executable), `0008` (MIPS)—and `e_flags` `70001007` further down pins it as **MIPS32r2** (CPIC). Convenient confirmation of what toolchain binaries belong here, and easy to evict since the kernel's `execve()` doesn't care if an ELF becomes a two-line script:
+Those first bytes double as a target spec: `7f45 4c46` (ELF), `01 02` (32-bit big-endian), `0002` (non-PIE executable), `0008` (MIPS) and `e_flags` `70001007` further down pins it as **MIPS32r2** (CPIC). Convenient confirmation of what toolchain binaries belong here, and easy to evict since the kernel's `execve()` doesn't care if an ELF becomes a two-line script:
 
 ```sh
 #!/bin/sh

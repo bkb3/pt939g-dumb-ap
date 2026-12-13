@@ -372,6 +372,37 @@ case "$CMD" in
       ok_msg "Stock Boa UI (port 8080) stopped"
     fi
     ;;
+term)
+    CWD_FILE=/tmp/term_cwd
+    [ -d /usr/osgi/mybin ] && DEF_DIR="/usr/osgi/mybin" || DEF_DIR="/"
+    [ -s "$CWD_FILE" ] && CWD=$(cat "$CWD_FILE") || CWD="$DEF_DIR"
+    [ -d "$CWD" ] || CWD="$DEF_DIR"
+    if [ -x /usr/osgi/mybin/bb/ash ]; then
+      SH_BIN="/usr/osgi/mybin/bb/ash"
+    else
+      SH_BIN="/bin/sh"
+    fi
+    SH_NAME=$(basename "$SH_BIN" 2>/dev/null)
+    [ -z "$SH_NAME" ] && SH_NAME="ash"
+    TMP_OUT=/tmp/term_out.$$
+    (
+      export PATH=/usr/osgi/mybin:/usr/osgi/mybin/bb:/userfs/bin:/usr/sbin:/bin:/usr/bin:/sbin
+      export SHELL="$SH_BIN"
+      cd "$CWD" 2>/dev/null || cd "$DEF_DIR"
+      eval "$VAL" >"$TMP_OUT" 2>&1
+      RC=$?
+      pwd > "$CWD_FILE"
+      exit $RC
+    )
+    NEW_CWD=$(cat "$CWD_FILE" 2>/dev/null)
+    [ -z "$NEW_CWD" ] && NEW_CWD="$CWD"
+    OUT=$(cat "$TMP_OUT" 2>/dev/null)
+    rm -f "$TMP_OUT"
+    printf '{"ok":true,"sh":"%s","cwd":"%s","out":"%s"}\n' \
+      "$(printf '%s' "$SH_NAME" | tr -d '\000-\010\013-\037' | esc_lines)" \
+      "$(printf '%s' "$NEW_CWD" | tr -d '\000-\010\013-\037' | esc_lines)" \
+      "$(printf '%s' "$OUT" | tr -d '\000-\010\013-\037' | esc_lines)"
+    ;;
   save)
     $TC save
     ok_msg "Saved permanently to flash!"
