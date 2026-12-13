@@ -1,16 +1,16 @@
 # Youhua PT939G (EcoNet EN751221) — SSH & Lightweight Web UI
 
-Turns a CMCC-branded **YHTC PT939G** (`HW V1.0`, `Region=FJ`, `V1.0.03`, Linux `2.6.36` big-endian `mips`) into a manageable dumb AP without flashing firmware. No OpenWrt support—just shell access, with persistence on the writable UBIFS partition at `/usr/osgi`. Read the backstory at the [end](#story).
+Turns a CMCC-branded **YHTC PT939G** (`HW V1.0`, `Region=FJ`, `V1.0.03`, Linux `2.6.36` big-endian `mips`) into a manageable dumb AP with persistence on the writable UBIFS partition at `/usr/osgi`. Read the backstory at the [end](#story).
 
 ## What This Adds
 
-- Persistent OpenSSH and BusyBox `httpd` on port `8081` launched from `/usr/osgi/remote_ctl/remote_ctrl_client`.
-- Boot-time network settle (`start.sh`): waits for `br0`, sets default route + DNS, and bridges only `EnableSSID=1` VAPs (detaching and downing disabled ones).
+
 - Exposes all **4 MBSSID slots per band** (`rai0..3` on 5 GHz MT7612E, `ra0..3` on 2.4 GHz MT7592) instead of stock Boa's `WebSsidNum` limit (`1` / `2`).
-- Tab-scoped CGI API (`api?tab=overview|wireless|wireless2g|system`) with `AbortController` tab switching so background 2s polling skips `tcapi` IPC on settings tabs.
+- LED status and toggle right on the summary page.
+- Hardware/firmware summary (`Model`, `CPU`, `Kernel`, `Firmware`), switch link status, optional Pi-hole v6 stats, on-demand `iwpriv rai0 stat` (`stat5`), `dmesg` tail, `ping`, stock Boa toggle + password editor (`CMCCAdmin` kept read-only), and `.tar.gz` backup.
 - Single-dropdown per-AP editor (`SSID`, `AuthMode`, password, `Enabled`, `Hidden`, `Isolated`, `WMM`, `MaxStaNum`) that does not overwrite inputs during refreshes.
+- Persistent OpenSSH and BusyBox `httpd` on port `8081` launched from `/usr/osgi/remote_ctl/remote_ctrl_client`.
 - Light/dark theme toggle (light default, saved in `localStorage`).
-- Cached static hardware/firmware summary (`Model`, `CPU`, `Kernel`, `Firmware`), switch link status, optional Pi-hole v6 stats, on-demand `iwpriv rai0 stat` (`stat5`), `dmesg` tail, `ping`, LED toggle, stock Boa toggle + password editor (`CMCCAdmin` kept read-only), and `.tar.gz` backup.
 - LuCI-inspired layout (top nav, status cards, Apply workflow).
 
 
@@ -51,21 +51,24 @@ Turns a CMCC-branded **YHTC PT939G** (`HW V1.0`, `Region=FJ`, `V1.0.03`, Linux `
 - Confirm `/usr/osgi` is mounted `rw` (`mount`).
 - Big-endian `mips` static binaries (not `mipsel`):
   - [BusyBox 1.26.2 `busybox-mips`](https://busybox.net/downloads/binaries/1.26.2-defconfig-multiarch/busybox-mips) (matches the `2.6.36` kernel well; newer builds can break on missing syscalls).
-- Static OpenSSH `sshd` + `ssh-keygen` (optional `scp` / `sftp-server`), e.g. from [darkerego/mips-binaries](https://github.com/darkerego/mips-binaries/tree/master/openssh "darkerego/mips-binaries openssh folder"), plus generated host keys (generate them on your PC, no on-router `ssh-keygen` needed)..
+- Static OpenSSH `sshd` + `ssh-keygen` (optional `scp` / `sftp-server`), e.g. from [darkerego/mips-binaries](https://github.com/darkerego/mips-binaries/tree/master/openssh "darkerego/mips-binaries openssh folder"), plus generated host keys (generate them on your PC, no on-router `ssh-keygen` needed).
 
 
 ## Install
 
+The summary step is compressing `overlay` dir, transferring this and busybox, ssh binaries to the router then copying these files in `/usr/osgi/mybin/` dir.
+
 ### 1. Pack `overlay/` on your PC
 
-Strip macOS metadata before serving:
+This will compress the overlay dir so you can copy everything instead of copying each file manually. We will decompress this later in the router. The python server hosts this locally so we can wget this compressed file.
+
+Strip macOS metadata before serving (or run `./pack.sh` ):
 
 ```sh
 COPYFILE_DISABLE=1 tar --exclude='.DS_Store' --exclude='._*' -czf overlay.tar.gz -C overlay usr
 python3 -m http.server 8000
 ```
 
-(Or run `./pack.sh` if kept in the repo.)
 
 
 ### 2. Stage `busybox-mips` and build `/usr/osgi/mybin/bb`
@@ -99,7 +102,7 @@ Why `/usr/osgi/mybin/bb`: CGI scripts put it first in `PATH` to get `1.26.2` app
 
 ### 3. Place `sshd` and unpack `overlay.tar.gz`
 
-Generate ssh_host_{rsa,ecdsa,ed25519}_key on your PC first (ssh-keygen -t ... -N "" -f ...), copy them with your static sshd into /usr/osgi/mybin/ssh/, back up the stock hook, then unpack:
+Generate ssh_host_{rsa,ecdsa,ed25519}_key (either on your PC first or after copying the sshd to router then using ssh-keygen), copy them with your static sshd into `/usr/osgi/mybin/ssh/`, back up the stock hook, then unpack:
 
 ```sh
 [ -f /usr/osgi/mybin/remote_ctrl_client.bak ] || cp /usr/osgi/remote_ctl/remote_ctrl_client /usr/osgi/mybin/remote_ctrl_client.bak
@@ -146,7 +149,7 @@ Open `http://<AP_IP>:8081`. After a cold reboot, wait ~2 minutes and check `rout
 
 # Story
 
-I bought a **Youhua PT939G** for a simple job: sit on a shelf as a **5 GHz dumb AP** (`192.168.1.250`). OpenWrt doesn't support it—EcoNet `EN751221` (`MIPS 34Kc`, 4 threads), **512 MB RAM**, **256 MB SPI NAND**, stuck on big-endian Linux `2.6.36`.
+I bought a **Youhua PT939G** for a simple job: sit on a shelf as a **5 GHz dumb AP** (`192.168.1.250`). OpenWrt doesn't support this specific variant from Youhua, EcoNet `EN751221` (`MIPS 34Kc`, 4 threads), **512 MB RAM**, **256 MB SPI NAND**, stuck on big-endian Linux `2.6.36`.
 
 <p align="center">
   <img src="pt939g.webp" height="320" alt="Youhua PT939G">
@@ -166,7 +169,8 @@ The kernel is rather old `uname -a`:
 ```text
 Linux YHTC 2.6.36 #7 SMP Mon Dec 18 07:10:51 CST 2017 mips unknown
 ```
-So I went with statically linked big-endian MIPS binaries—**OpenSSH 7.1p1** (`OpenSSL 1.0.2d`, MIPS32r2, from [darkerego/mips-binaries](https://github.com/darkerego/mips-binaries/tree/master/openssh "darkerego/mips-binaries openssh folder")) and **BusyBox 1.26.2** (MIPS32)—in `/usr/osgi/mybin/`. On firmware this old, you can't count on matching shared libraries being there, and static builds avoid that whole mess (kernel syscalls still have to match, though). With no normal `init` hooks to edit, persistence meant finding something stock boot already ran. That turned out to be `/usr/osgi/remote_ctl/remote_ctrl_client` (backed up first; nothing in `/etc`, `/userfs`, or `/usr/osgi` names it in plain text, so the caller is compiled in):
+
+So I went with statically linked big-endian MIPS binaries—**OpenSSH 7.1p1** (`OpenSSL 1.0.2d`, MIPS32r2, from [darkerego/mips-binaries](https://github.com/darkerego/mips-binaries/tree/master/openssh "darkerego/mips-binaries openssh folder")) and **BusyBox 1.26.2** (MIPS32) in `/usr/osgi/mybin/`. On firmware this old, you can't count on matching shared libraries being there, and static builds avoid that whole mess (kernel syscalls still have to match, though). With no normal `init` hooks to edit, persistence meant finding something stock boot already ran. That turned out to be `/usr/osgi/remote_ctl/remote_ctrl_client` (backed up first; nothing in `/etc`, `/userfs`, or `/usr/osgi` names it in plain text, so the caller is compiled in):
 
 ```text
 0000000 7f45 4c46 0102 0100 0000 0000 0000 0000
